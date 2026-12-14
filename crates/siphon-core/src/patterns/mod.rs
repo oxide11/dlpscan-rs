@@ -1618,7 +1618,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Cloud Provider Secrets",
         sub_category: "AWS Secret Key",
-        regex: r"(?:^|[^A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?:[^A-Za-z0-9/+=]|$)",
+        regex: r"(?:^|[^A-Za-z0-9/+])([A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|$)",
         case_insensitive: false,
         specificity: 0.90,
         context_required: false,

@@ -379,6 +379,56 @@ fn effective_specificity(
     crate::models::pattern_specificity(sub_category)
 }
 
+/// Settle ties between rules that claim the same value with the same score.
+///
+/// Keep the rules whose whole keyword is in the text and drop those that match
+/// only its opening words: for "Cedula Ciudadania: 1710034065" the Colombian
+/// rule knows "cedula", the Ecuadorian one knows the phrase. Nothing is
+/// dropped unless a fully named rule holds the same span, so the value itself
+/// is always still reported.
+fn prefer_fully_named(
+    matches: &mut Vec<Match>,
+    index: &context::ContextHitIndex,
+    offset_map: &[normalize::Offset],
+) {
+    let key = |m: &Match| (m.span, m.confidence.to_bits());
+    let mut shared: HashMap<_, usize> = HashMap::new();
+    for m in matches.iter() {
+        *shared.entry(key(m)).or_default() += 1;
+    }
+    if shared.values().all(|&n| n < 2) {
+        return;
+    }
+    let to_norm = |raw: usize| {
+        if offset_map.is_empty() {
+            raw
+        } else {
+            offset_map.partition_point(|&o| (o as usize) < raw)
+        }
+    };
+    let named = |m: &Match| {
+        let (start, end) = (to_norm(m.span.0), to_norm(m.span.1));
+        index.names_fully(&m.category, &m.sub_category, start, end)
+    };
+    let settled: HashSet<_> = matches
+        .iter()
+        .filter(|m| shared[&key(m)] > 1 && named(m))
+        .map(key)
+        .collect();
+    matches.retain(|m| !settled.contains(&key(m)) || named(m));
+}
+
+/// Has an override explicitly said this pattern needs no context?
+fn context_waived(
+    category: &str,
+    sub_category: &str,
+    overrides: Option<&Arc<HashMap<(String, String), crate::overrides::PatternOverride>>>,
+) -> bool {
+    overrides
+        .and_then(|map| map.get(&(category.to_string(), sub_category.to_string())))
+        .is_some_and(|po| po.context_required == Some(false))
+}
+
 fn effective_context_required(
     category: &str,
     sub_category: &str,
@@ -651,6 +701,10 @@ const STRIPPABLE_SEPARATORS: &[char] = &['-', '.', ' ', '/', '_'];
 /// them do — is unaffected, matching the joined form happily. So the test is
 /// specifically for a separator element with no quantifier that permits zero.
 ///
+/// A class that merely *allows* a separator counts too. Google API keys are
+/// `AIza` plus 35 characters of `[0-9A-Za-z_-]`; stripping the `-` or `_` that
+/// most of them hold leaves fewer than 35, and only 41% were being found.
+///
 /// This is a source-level analysis rather than a semantic one, which makes it
 /// conservative in the safe direction: a false positive costs one extra regex
 /// over the raw text, while a false negative leaves a pattern exactly as
@@ -700,6 +754,10 @@ fn requires_stripped_separator(regex: &str) -> bool {
                 }
                 let mut members: Vec<char> = Vec::new();
                 let mut has_range = false;
+                // A separator listed as itself, as in the token alphabet
+                // `[0-9A-Za-z_-]`. The value may contain one, and then the
+                // normalized text holds a shorter, different value.
+                let mut literal_sep = false;
                 while j < n && b[j] != ']' {
                     if b[j] == '\\' && j + 1 < n {
                         match b[j + 1] {
@@ -717,7 +775,10 @@ fn requires_stripped_separator(regex: &str) -> bool {
                                 j = close + 1;
                                 continue;
                             }
-                            other => members.push(other),
+                            other => {
+                                literal_sep |= STRIPPABLE_SEPARATORS.contains(&other);
+                                members.push(other);
+                            }
                         }
                         j += 2;
                         continue;
@@ -725,6 +786,8 @@ fn requires_stripped_separator(regex: &str) -> bool {
                     // A '-' between two members is a range, not a literal.
                     if b[j] == '-' && !members.is_empty() && j + 1 < n && b[j + 1] != ']' {
                         has_range = true;
+                    } else {
+                        literal_sep |= STRIPPABLE_SEPARATORS.contains(&b[j]);
                     }
                     members.push(b[j]);
                     j += 1;
@@ -741,7 +804,7 @@ fn requires_stripped_separator(regex: &str) -> bool {
                             || matches!(*c, '\u{2013}' | '\u{2014}' | '\u{00a0}' | '\\')
                     });
                 let _ = start;
-                if is_separator_class && !optional_at(j + 1) {
+                if (is_separator_class || (literal_sep && !negated)) && !optional_at(j + 1) {
                     return true;
                 }
                 i = j + 1;
@@ -1030,7 +1093,20 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
     let (normalized, offset_map) = normalize::normalize_text(text);
 
     // Build Aho-Corasick hit index for context matching
-    let hit_index = context::build_hit_index(&normalized);
+    //
+    // Keywords are also looked up in the text as written, because
+    // normalization alters words as well as values (`Steuer-ID` becomes
+    // `SteuerID`). The raw index is kept for the raw-text pass below.
+    let raw_hit_index = if normalized == text {
+        None
+    } else {
+        context::build_hit_index(text)
+    };
+    let mut hit_index = context::build_hit_index(&normalized);
+    if let (Some(index), Some(raw)) = (hit_index.as_mut(), raw_hit_index.as_ref()) {
+        index.merge_raw(raw, &offset_map);
+    }
+    let tables = std::sync::OnceLock::new();
 
     // Envelope index, built once per scan rather than per candidate. The
     // envelope is the surrounding material (message body, subject, filenames)
@@ -1157,6 +1233,12 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
             .and_then(|map| map.get(&(pat.category.to_string(), pat.sub_category.to_string())))
             .unwrap_or(&cp.regex);
 
+        // End of the last value that had a keyword near it, so a run of values
+        // after one keyword ("Passport numbers: A, B, C, …") keeps it past the
+        // keyword window.
+        let mut named_run_end: Option<usize> = None;
+        const MAX_LIST_GAP: usize = 8;
+
         for (norm_start, norm_end, matched_text) in reported_matches(active_regex, haystack) {
             if local_matches.len() >= MAX_MATCHES_PER_PATTERN {
                 mark_truncated(sink);
@@ -1210,6 +1292,21 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
             // Context checking. Local proximity first; the envelope is
             // only consulted when there is no local keyword, so a match
             // beside its keyword is never downgraded to envelope scoring.
+            // "Near" includes the header of the match's table column and the
+            // heading of its list, however many rows up.
+            let named_by_header = || {
+                let Some(index) = raw_hit_index.as_ref().or(hit_index.as_ref()) else {
+                    return false;
+                };
+                let at = omap.get(norm_start).map_or(norm_start, |&o| o as usize);
+                index.has_hits(pat.category, pat.sub_category)
+                    && tables
+                        .get_or_init(|| context::Tables::find(text))
+                        .header_of(text, at)
+                        .is_some_and(|(s, e)| {
+                            index.has_hit_in_range(pat.category, pat.sub_category, s, e)
+                        })
+            };
             let local_context = context::check_context(
                 haystack,
                 norm_start,
@@ -1217,7 +1314,15 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
                 pat.category,
                 pat.sub_category,
                 hidx,
-            );
+            ) || named_by_header()
+                || named_run_end
+                    .and_then(|end| haystack.get(end..norm_start))
+                    .is_some_and(|gap| {
+                        gap.len() <= MAX_LIST_GAP && !gap.contains(char::is_alphanumeric)
+                    });
+            if local_context {
+                named_run_end = Some(norm_end);
+            }
             let context_source = if local_context {
                 crate::scoring::ContextSource::Local
             } else if match envelope_exclude {
@@ -1256,6 +1361,33 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
                     matched_text,
                     None,
                     Some("pattern requires a context keyword nearby; none found"),
+                );
+                continue;
+            }
+            // A pattern that only got here because the prefilter saw its
+            // keyword must have that keyword near the match. The prefilter
+            // looks at the whole document, so without this one mention of
+            // "passport" let every passport-shaped string in the file through.
+            // An explicit `context_required: false` override opts out.
+            if !cp.always_run
+                && !has_context
+                && !context_waived(
+                    pat.category,
+                    pat.sub_category,
+                    config.pattern_field_overrides.as_ref(),
+                )
+            {
+                emit_trace(
+                    &config.trace,
+                    "primary",
+                    "ctx_required",
+                    "drop",
+                    pat.category,
+                    pat.sub_category,
+                    cand_span,
+                    matched_text,
+                    None,
+                    Some("keyword found in the document but not near this match"),
                 );
                 continue;
             }
@@ -1428,8 +1560,8 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
     // suppressed the raw pass that would have found the whole amount. Both
     // views are scanned and dedup keeps the longer match — the same
     // reasoning as the always-run rule below. Context is checked against the
-    // raw haystack directly (`None` hit index), since the prebuilt index is
-    // keyed to normalized positions.
+    // raw text's own index, since the main one is keyed to normalized
+    // positions.
     //
     // Always-run patterns that are not context-gated (validated,
     // high-specificity identifiers — cards, IBANs, keys) take the raw pass
@@ -1466,7 +1598,7 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
                     ))
                     || cp.needs_raw_pass
             })
-            .map(|cp| run_pattern(cp, text, &[], None))
+            .map(|cp| run_pattern(cp, text, &[], raw_hit_index.as_ref()))
             .collect()
     };
 
@@ -1778,6 +1910,9 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
 
     // Deduplicate overlapping matches
     if config.deduplicate {
+        if let Some(index) = hit_index.as_ref() {
+            prefer_fully_named(&mut matches, index, &offset_map);
+        }
         deduplicate_overlapping(&mut matches);
     }
 

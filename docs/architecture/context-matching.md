@@ -17,7 +17,13 @@ The scanner uses context keywords to answer two questions:
 2. **Per-match gate (stage F.3):** "Is a keyword for this pattern
    within N characters of *this specific match*?" If the pattern has
    `context_required = true` and no keyword is in range, the match is
-   dropped.
+   dropped. So is a match of any pattern that only ran because the
+   prefilter saw its keyword; an override setting `context_required: false`
+   opts out.
+
+   "In range" also covers the header of the match's table column, the
+   heading of its list (`Tables`), and a run of values following one
+   keyword. Their keyword is written once and may be thousands of rows up.
 
 Both questions are answered by a single data structure: the
 **`ContextHitIndex`**, built once per scan.
@@ -68,21 +74,28 @@ match per position among equal-length alternatives, so only the first-
 registered country got the hit and every other country silently lost
 recall on the generic phrase. The fan-out fix closes that entire class.
 
-### MatchKind: LeftmostLongest
+### Overlapping keywords
 
-The AC matcher uses `MatchKind::LeftmostLongest` (not `LeftmostFirst`).
+The matcher reports **every** keyword in the text (`MatchKind::Standard` with
+`find_overlapping_iter`), and `build_hit_index` then decides which count:
 
-**Why it matters:** the keyword `"personal"` (registered under
-`"Eyes Only"` classification) is a strict prefix of `"personalausweis"`
-(registered under `"Germany ID"`). With `LeftmostFirst`, the shorter
-keyword wins at the same start position because it was added to the
-pattern table first. With `LeftmostLongest`, the longer keyword wins —
-which is the correct behavior, because a document containing
-"Personalausweis" should match Germany ID, not Eyes Only.
+- **A keyword that opens a longer phrase counts.** "tax identification number"
+  is Nigeria's keyword, "tax identification" is Germany's, and the text names
+  both. The matcher used to report only the longest, so Germany never ran.
+- **A keyword that opens a longer *word* does not.** `"personalausweis"` is
+  the German ID card, not a mention of `"personal"`.
+- **A keyword inside a phrase that began earlier does not.** The `"dl"` in
+  `"manitoba dl"` names Manitoba's licence, not every state listing `"dl"`.
 
-**Before this fix** (merged in the checksum-validation-batch), Germany
-ID was silently undetectable whenever its primary keyword
-"personalausweis" appeared in the document.
+When two patterns then claim the same value with the same confidence,
+`prefer_fully_named` (scanner) keeps the ones whose whole phrase is present.
+
+### Two views of the text
+
+Keywords are looked up in the normalized text *and* in the text as written.
+Normalization repairs values, but it drops the hyphen of `Steuer-ID` and folds
+the Cyrillic of `ЕГН` to Latin look-alikes. `merge_raw` maps the raw hits onto
+normalized positions.
 
 ## The `check_context` function
 
@@ -127,7 +140,3 @@ Keywords should be chosen to be:
 - **Specific enough** not to fire on unrelated text
 - **Not too short** — a 2-char keyword like `"cf"` (Italy Codice
   Fiscale) matches substrings of many unrelated words
-- **Unique enough** not to shadow longer keywords via prefix overlap
-  (the LeftmostLongest fix handles this, but shorter keywords at the
-  same position still shadow longer ones if they're in a different
-  alternative)

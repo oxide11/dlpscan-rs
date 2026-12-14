@@ -5917,6 +5917,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "german id",
                 "identification number",
                 "ausweisnummer",
+                // Local script and spelling
+                "ausweis-nr",
             ],
             distance: 50,
         },
@@ -5953,6 +5955,10 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identificazione fiscale",
                 "identificação fiscal",
                 "steueridentifikation",
+                // Local script and spelling
+                "steuer-identifikationsnummer",
+                "idnr",
+                "steuer-idnr",
             ],
             distance: 50,
         },
@@ -5981,6 +5987,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "fahrerlaubnis",
                 // French / Français
                 "permis de conduire",
+                // Local script and spelling
+                "führerschein",
+                "führerscheinnummer",
             ],
             distance: 50,
         },
@@ -6004,6 +6013,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "securite sociale",
                 "french social security",
                 "numero de securite",
+                // Local script and spelling
+                "numéro de sécurité sociale",
             ],
             distance: 50,
         },
@@ -6155,7 +6166,13 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Spain",
         "Spain NSS",
         ContextEntry {
-            keywords: &["numero seguridad social", "nss", "spanish social security"],
+            keywords: &[
+                "numero seguridad social",
+                "nss",
+                "spanish social security",
+                // Local script and spelling
+                "número de la seguridad social",
+            ],
             distance: 50,
         },
     ),
@@ -6231,6 +6248,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "dowód osobisty",
             ],
             distance: 50,
         },
@@ -6289,6 +6308,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "driving licence",
                 // French / Français
                 "permis de conduire",
+                // Local script and spelling
+                "körkort",
             ],
             distance: 50,
         },
@@ -6404,7 +6425,15 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Turkey",
         "Turkey TC Kimlik",
         ContextEntry {
-            keywords: &["tc kimlik", "turkish id", "kimlik numarasi", "tc no"],
+            keywords: &[
+                "tc kimlik",
+                "turkish id",
+                "kimlik numarasi",
+                "tc no",
+                // Local script and spelling
+                "t.c. kimlik no",
+                "t.c. kimlik",
+            ],
             distance: 50,
         },
     ),
@@ -6632,6 +6661,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "driving licence",
                 // French / Français
                 "permis de conduire",
+                // Local script and spelling
+                "kørekort",
             ],
             distance: 50,
         },
@@ -6646,6 +6677,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "hetu",
                 "finnish personal identity",
                 "personal identity code",
+                // Local script and spelling
+                "henkilötunnus",
             ],
             distance: 50,
         },
@@ -6683,6 +6716,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "norwegian personal",
                 "birth number",
                 "personnummer",
+                // Local script and spelling
+                "fødselsnummer",
             ],
             distance: 50,
         },
@@ -6713,6 +6748,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "driving licence",
                 // French / Français
                 "permis de conduire",
+                // Local script and spelling
+                "førerkort",
             ],
             distance: 50,
         },
@@ -6722,7 +6759,14 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Czech Republic",
         "Czech Birth Number",
         ContextEntry {
-            keywords: &["rodne cislo", "birth number", "czech personal", "rc"],
+            keywords: &[
+                "rodne cislo",
+                "birth number",
+                "czech personal",
+                "rc",
+                // Local script and spelling
+                "rodné číslo",
+            ],
             distance: 50,
         },
     ),
@@ -6766,6 +6810,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "personal id",
                 "hungarian id",
                 "szemelyi szam",
+                // Local script and spelling
+                "személyi szám",
+                "személyi azonosító",
             ],
             distance: 50,
         },
@@ -6790,6 +6837,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 // French / Français
                 "numéro d'impôt",
                 "numéro fiscal",
+                // Local script and spelling
+                "adóazonosító jel",
             ],
             distance: 50,
         },
@@ -6872,6 +6921,10 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 // French / Français
                 "numéro d'impôt",
                 "numéro fiscal",
+                // Local script and spelling
+                "αφμ",
+                "α.φ.μ.",
+                "αριθμός φορολογικού μητρώου",
             ],
             distance: 50,
         },
@@ -6884,6 +6937,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "amka",
                 "social security",
                 "arithmos mitroou koinonikis asfalisis",
+                // Local script and spelling
+                "αμκα",
+                "α.μ.κ.α.",
             ],
             distance: 50,
         },
@@ -6908,6 +6964,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "δελτίο ταυτότητας",
+                "αριθμός ταυτότητας",
             ],
             distance: 50,
         },
@@ -6916,7 +6975,13 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Greece",
         "Greece Passport",
         ContextEntry {
-            keywords: &["greek passport", "elliniko diavatirio"],
+            keywords: &[
+                "greek passport",
+                "elliniko diavatirio",
+                // Local script and spelling
+                "διαβατήριο",
+                "αριθμός διαβατηρίου",
+            ],
             distance: 50,
         },
     ),
@@ -6930,6 +6995,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "driving licence",
                 // French / Français
                 "permis de conduire",
+                // Local script and spelling
+                "άδεια οδήγησης",
             ],
             distance: 50,
         },
@@ -7003,6 +7070,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "edinen grazhdanski nomer",
                 "bulgarian personal",
                 "unified civil number",
+                // Local script and spelling
+                "егн",
+                "единен граждански номер",
             ],
             distance: 50,
         },
@@ -7016,6 +7086,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "lichna karta",
                 "foreigner number",
                 "personal number of foreigner",
+                // Local script and spelling
+                "лнч",
+                "личен номер на чужденец",
             ],
             distance: 50,
         },
@@ -7039,6 +7112,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "лична карта",
             ],
             distance: 50,
         },
@@ -7047,7 +7122,12 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Bulgaria",
         "Bulgaria Passport",
         ContextEntry {
-            keywords: &["bulgarian passport", "bulgarski pasport"],
+            keywords: &[
+                "bulgarian passport",
+                "bulgarski pasport",
+                // Local script and spelling
+                "паспорт",
+            ],
             distance: 50,
         },
     ),
@@ -7056,7 +7136,14 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Slovakia",
         "Slovakia Birth Number",
         ContextEntry {
-            keywords: &["rodne cislo", "birth number", "slovak personal", "rc"],
+            keywords: &[
+                "rodne cislo",
+                "birth number",
+                "slovak personal",
+                "rc",
+                // Local script and spelling
+                "rodné číslo",
+            ],
             distance: 50,
         },
     ),
@@ -7205,6 +7292,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 // French / Français
                 "numéro d'impôt",
                 "numéro fiscal",
+                // Local script and spelling
+                "davčna številka",
             ],
             distance: 50,
         },
@@ -7336,6 +7425,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "δελτίο ταυτότητας",
+                "αριθμός ταυτότητας",
             ],
             distance: 50,
         },
@@ -7344,7 +7436,12 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Europe - Cyprus",
         "Cyprus Passport",
         ContextEntry {
-            keywords: &["cypriot passport", "kypriako diavatirio"],
+            keywords: &[
+                "cypriot passport",
+                "kypriako diavatirio",
+                // Local script and spelling
+                "διαβατήριο",
+            ],
             distance: 50,
         },
     ),
@@ -7363,6 +7460,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identificazione fiscale",
                 "identificação fiscal",
                 "steueridentifikation",
+                // Local script and spelling
+                "αφμ",
             ],
             distance: 50,
         },
@@ -7434,6 +7533,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "pan card",
                 "income tax",
                 "pan no",
+                // Local script and spelling
+                "पैन कार्ड",
+                "स्थायी खाता संख्या",
             ],
             distance: 50,
         },
@@ -7442,7 +7544,15 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
         "Asia-Pacific - India",
         "India Aadhaar",
         ContextEntry {
-            keywords: &["aadhaar", "aadhar", "aadhaar number", "uid number", "uidai"],
+            keywords: &[
+                "aadhaar",
+                "aadhar",
+                "aadhaar number",
+                "uid number",
+                "uidai",
+                // Local script and spelling
+                "आधार",
+            ],
             distance: 50,
         },
     ),
@@ -7467,6 +7577,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "पासपोर्ट",
             ],
             distance: 50,
         },
@@ -7483,6 +7595,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "rto",
                 // French / Français
                 "permis de conduire",
+                // Local script and spelling
+                "ड्राइविंग लाइसेंस",
             ],
             distance: 50,
         },
@@ -7497,6 +7611,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "election commission",
                 "voter card",
                 "electoral",
+                // Local script and spelling
+                "मतदाता पहचान पत्र",
             ],
             distance: 50,
         },
@@ -7511,6 +7627,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "public distribution",
                 "food supply",
                 "bpl card",
+                // Local script and spelling
+                "राशन कार्ड",
             ],
             distance: 50,
         },
@@ -7537,6 +7655,10 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "身份证",
+                "居民身份证",
+                "身份证号码",
             ],
             distance: 50,
         },
@@ -7561,6 +7683,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "护照",
+                "护照号码",
             ],
             distance: 50,
         },
@@ -7586,6 +7711,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "香港身份證",
+                "身份證號碼",
             ],
             distance: 50,
         },
@@ -7600,6 +7728,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "macau identity",
                 "macau resident",
                 "bilhete de identidade",
+                // Local script and spelling
+                "澳門身份證",
             ],
             distance: 50,
         },
@@ -7625,6 +7755,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identidade nacional",
                 "identificación nacional",
                 "personalausweis",
+                // Local script and spelling
+                "身分證字號",
+                "統一編號",
             ],
             distance: 50,
         },
@@ -7640,6 +7773,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "kojin bango",
                 "mynumber",
                 "social security tax",
+                // Local script and spelling
+                "マイナンバー",
+                "個人番号",
             ],
             distance: 50,
         },
@@ -7664,6 +7800,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "旅券番号",
+                "パスポート番号",
             ],
             distance: 50,
         },
@@ -7687,6 +7826,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "führerschein",
                 "licencia de conducir",
                 "patente di guida",
+                // Local script and spelling
+                "運転免許証",
+                "免許証番号",
             ],
             distance: 50,
         },
@@ -7701,6 +7843,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "resident registration",
                 "juki net",
                 "basic resident registry",
+                // Local script and spelling
+                "住民票コード",
             ],
             distance: 50,
         },
@@ -7725,6 +7869,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "seguro de saúde",
                 "seguro médico",
                 "seguro saude",
+                // Local script and spelling
+                "保険者番号",
+                "健康保険証",
             ],
             distance: 50,
         },
@@ -7739,6 +7886,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "zairyu",
                 "residence permit",
                 "foreigner registration",
+                // Local script and spelling
+                "在留カード",
             ],
             distance: 50,
         },
@@ -7754,6 +7903,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "jumin deungnok",
                 "jumin",
                 "resident number",
+                // Local script and spelling
+                "주민등록번호",
             ],
             distance: 50,
         },
@@ -7778,6 +7929,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "여권번호",
             ],
             distance: 50,
         },
@@ -7801,6 +7954,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "führerschein",
                 "licencia de conducir",
                 "patente di guida",
+                // Local script and spelling
+                "운전면허",
             ],
             distance: 50,
         },
@@ -8276,6 +8431,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identificación nacional",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "บัตรประชาชน",
+                "เลขประจำตัวประชาชน",
             ],
             distance: 50,
         },
@@ -8300,6 +8458,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "หนังสือเดินทาง",
             ],
             distance: 50,
         },
@@ -8323,6 +8483,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "führerschein",
                 "licencia de conducir",
                 "patente di guida",
+                // Local script and spelling
+                "ใบขับขี่",
+                "ใบอนุญาตขับรถ",
             ],
             distance: 50,
         },
@@ -8349,6 +8512,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "partita iva",
                 "steuer-id",
                 "steuernummer",
+                // Local script and spelling
+                "เลขประจำตัวผู้เสียภาษี",
             ],
             distance: 50,
         },
@@ -8500,6 +8665,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "căn cước công dân",
             ],
             distance: 50,
         },
@@ -8550,6 +8717,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "partita iva",
                 "steuer-id",
                 "steuernummer",
+                // Local script and spelling
+                "mã số thuế",
             ],
             distance: 50,
         },
@@ -8576,6 +8745,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "شناختی کارڈ",
             ],
             distance: 50,
         },
@@ -8613,6 +8784,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "پاسپورٹ",
             ],
             distance: 50,
         },
@@ -8638,6 +8811,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identidade nacional",
                 "identificación nacional",
                 "personalausweis",
+                // Local script and spelling
+                "জাতীয় পরিচয়পত্র",
             ],
             distance: 50,
         },
@@ -8662,6 +8837,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "পাসপোর্ট",
             ],
             distance: 50,
         },
@@ -9413,6 +9590,10 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identidade nacional",
                 "identificación nacional",
                 "personalausweis",
+                // Local script and spelling
+                "رقم الهوية",
+                "الهوية الوطنية",
+                "رقم الإقامة",
             ],
             distance: 50,
         },
@@ -9437,6 +9618,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9463,6 +9647,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "الهوية الإماراتية",
+                "رقم الهوية",
             ],
             distance: 50,
         },
@@ -9505,6 +9692,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "passnummer",
                 "reisepass",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9522,6 +9712,10 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "zehut",
                 // French / Français
                 "numéro d'identité",
+                // Local script and spelling
+                "תעודת זהות",
+                "ת.ז.",
+                "מספר זהות",
             ],
             distance: 50,
         },
@@ -9546,6 +9740,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "דרכון",
             ],
             distance: 50,
         },
@@ -9572,6 +9768,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "البطاقة الشخصية القطرية",
+                "الرقم الشخصي",
             ],
             distance: 50,
         },
@@ -9596,6 +9795,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9622,6 +9824,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "الرقم المدني",
+                "البطاقة المدنية",
             ],
             distance: 50,
         },
@@ -9650,6 +9855,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "passnummer",
                 "reisepass",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9676,6 +9884,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "الرقم الشخصي",
+                "الرقم السكاني",
             ],
             distance: 50,
         },
@@ -9704,6 +9915,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "passnummer",
                 "reisepass",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9730,6 +9944,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "الرقم الوطني",
             ],
             distance: 50,
         },
@@ -9758,6 +9974,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "passnummer",
                 "reisepass",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9791,6 +10010,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identificación nacional",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "رقم الهوية",
             ],
             distance: 50,
         },
@@ -9815,6 +10036,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9841,6 +10065,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "البطاقة الوطنية",
+                "الرقم الوطني",
             ],
             distance: 50,
         },
@@ -9869,6 +10096,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "passnummer",
                 "reisepass",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -9884,6 +10114,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "kart melli",
                 "national code",
                 "iranian id",
+                // Local script and spelling
+                "کد ملی",
+                "شماره ملی",
             ],
             distance: 50,
         },
@@ -9908,6 +10141,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "گذرنامه",
             ],
             distance: 50,
         },
@@ -10200,6 +10435,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "identificación nacional",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "الرقم القومي",
             ],
             distance: 50,
         },
@@ -10226,6 +10463,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "partita iva",
                 "steuer-id",
                 "steuernummer",
+                // Local script and spelling
+                "الرقم الضريبي",
             ],
             distance: 50,
         },
@@ -10250,6 +10489,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -10514,6 +10756,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "carte nationale",
                 "carte identite",
                 "identite nationale",
+                // Local script and spelling
+                "البطاقة الوطنية للتعريف",
             ],
             distance: 50,
         },
@@ -10538,6 +10782,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "partita iva",
                 "steuer-id",
                 "steuernummer",
+                // Local script and spelling
+                "التعريف الضريبي",
             ],
             distance: 50,
         },
@@ -10562,6 +10808,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },
@@ -10588,6 +10837,8 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "cédula de identidad",
                 "personalausweis",
                 "tarjeta de identidad",
+                // Local script and spelling
+                "بطاقة التعريف الوطنية",
             ],
             distance: 50,
         },
@@ -10612,6 +10863,9 @@ pub static CONTEXT_KEYWORDS: &[(&str, &str, ContextEntry)] = &[
                 "número do passaporte",
                 "passnummer",
                 "reisepassnummer",
+                // Local script and spelling
+                "جواز السفر",
+                "جواز سفر",
             ],
             distance: 50,
         },

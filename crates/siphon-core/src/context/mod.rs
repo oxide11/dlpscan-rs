@@ -36,6 +36,11 @@ pub struct ContextHitIndex {
     /// Pattern ID is the index into CONTEXT_KEYWORDS, which is stable and
     /// allows zero-allocation lookups via direct indexing.
     hits: Vec<Vec<u32>>,
+    /// The subset of `hits` where no longer keyword starts at the same place.
+    /// In "cedula ciudadania" the full phrase is Ecuador's and the opening
+    /// "cedula" is Colombia's too; both activate, and this is what lets Ecuador
+    /// win the label.
+    full: Vec<Vec<u32>>,
     /// Byte length of the text this was built from, so the index can answer
     /// "outside this range" without the caller passing a length it might get
     /// wrong.
@@ -52,6 +57,53 @@ fn any_position_outside(positions: &[u32], excl: (u32, u32)) -> bool {
 }
 
 impl ContextHitIndex {
+    /// Add the hits of an index built over the text *as written* to this
+    /// index, which was built over the normalized text.
+    ///
+    /// Normalization exists to repair values, and it damages words on the way:
+    /// it drops the hyphen of `Steuer-ID` and folds the Cyrillic of `ЕГН` to
+    /// Latin look-alikes, after which neither matches its keyword. The raw
+    /// text still has them. `offsets` maps each normalized byte to its raw
+    /// byte (empty means the texts are identical).
+    pub(crate) fn merge_raw(&mut self, raw: &ContextHitIndex, offsets: &[u32]) {
+        if offsets.is_empty() {
+            return;
+        }
+        let mine = self.hits.iter_mut().chain(self.full.iter_mut());
+        let theirs = raw.hits.iter().chain(&raw.full);
+        for (mine, theirs) in mine.zip(theirs) {
+            if theirs.is_empty() {
+                continue;
+            }
+            mine.extend(
+                theirs
+                    .iter()
+                    .map(|&p| offsets.partition_point(|&o| o < p) as u32),
+            );
+            mine.sort_unstable();
+            mine.dedup();
+        }
+    }
+
+    /// Was any keyword of this pattern found anywhere?
+    pub(crate) fn has_hits(&self, category: &str, sub: &str) -> bool {
+        lookup_pattern_id(category, sub).is_some_and(|pid| !self.hits[pid].is_empty())
+    }
+
+    /// Does a keyword that is not merely the opening of a longer one lie
+    /// within the pattern's window around `start..end`?
+    pub(crate) fn names_fully(&self, category: &str, sub: &str, start: usize, end: usize) -> bool {
+        let Some(pid) = lookup_pattern_id(category, sub) else {
+            return false;
+        };
+        let distance = get_distance_for(category);
+        let from = start.saturating_sub(distance) as u32;
+        let to = (end + distance) as u32;
+        let positions = &self.full[pid];
+        let i = positions.partition_point(|&p| p < from);
+        positions.get(i).is_some_and(|&p| p < to)
+    }
+
     /// Iterate all (category, sub_category) pairs that have at least one
     /// hit. Used by the scanner to build the active_gated set for the
     /// AC prefilter — only patterns whose keywords appeared at least once
@@ -157,11 +209,12 @@ static AC_MATCHER: Lazy<AcMatcherInner> = Lazy::new(|| {
     let mut kw_to_pids: HashMap<String, Vec<u32>> = HashMap::new();
     for (pattern_id, &(_cat, _sub, entry)) in keywords.iter().enumerate() {
         for &kw in entry.keywords {
-            let kw_lower = kw.to_lowercase();
-            kw_to_pids
-                .entry(kw_lower)
-                .or_default()
-                .push(pattern_id as u32);
+            for form in keyword_case_forms(kw) {
+                let pids = kw_to_pids.entry(form).or_default();
+                if pids.last() != Some(&(pattern_id as u32)) {
+                    pids.push(pattern_id as u32);
+                }
+            }
         }
     }
 
@@ -173,13 +226,58 @@ static AC_MATCHER: Lazy<AcMatcherInner> = Lazy::new(|| {
     }
 
     let ac = AhoCorasickBuilder::new()
-        .match_kind(MatchKind::LeftmostLongest)
+        // Standard, because overlapping search needs it. Leftmost-longest
+        // reported one keyword per position, so "tax identification number"
+        // (Nigeria TIN) hid "tax identification" (Germany Tax ID) and the
+        // shorter keyword's owners never ran.
+        .match_kind(MatchKind::Standard)
         .ascii_case_insensitive(true)
         .build(&patterns)
         .ok()?;
 
     Some((ac, pattern_to_pids))
 });
+
+/// The spellings of a keyword the automaton has to hold.
+///
+/// The automaton folds ASCII case only, so `numéro` would never match
+/// `NUMÉRO`, nor `échéance` match `Échéance`. Keywords with non-ASCII letters
+/// are therefore added in lower, upper and title case.
+fn keyword_case_forms(kw: &str) -> Vec<String> {
+    let lower = kw.to_lowercase();
+    if lower.is_ascii() {
+        return vec![lower];
+    }
+    let mut title = String::with_capacity(lower.len());
+    let mut at_word_start = true;
+    for c in lower.chars() {
+        if at_word_start {
+            title.extend(c.to_uppercase());
+        } else {
+            title.push(c);
+        }
+        at_word_start = c.is_whitespace() || c == '-';
+    }
+    let mut forms = vec![lower.to_uppercase(), title, lower];
+    forms.sort();
+    forms.dedup();
+    forms
+}
+
+/// Scripts written without spaces between words, where "is the neighbour a
+/// letter?" says nothing about whether a keyword is a whole word: in
+/// `身份证号码` the keyword `身份证` is a complete term with a letter beside it.
+/// Hangul is included because Korean compounds nouns without a space.
+fn is_unspaced_script(c: char) -> bool {
+    matches!(c as u32,
+        0x0E00..=0x0E7F       // Thai
+        | 0x1100..=0x11FF     // Hangul Jamo
+        | 0x3040..=0x30FF     // Hiragana, Katakana
+        | 0x3400..=0x4DBF     // CJK extension A
+        | 0x4E00..=0x9FFF     // CJK unified ideographs
+        | 0xAC00..=0xD7AF     // Hangul syllables
+    )
+}
 
 /// Search text for all context keywords using Aho-Corasick.
 /// Returns a ContextHitIndex with per-pattern-ID sorted position lists.
@@ -188,38 +286,84 @@ pub fn build_hit_index(text: &str) -> Option<ContextHitIndex> {
 
     // Pre-allocate per-pattern-ID vectors (one per CONTEXT_KEYWORDS entry)
     let mut hits: Vec<Vec<u32>> = vec![Vec::new(); CONTEXT_KEYWORDS.len()];
+    let mut full = hits.clone();
 
-    for mat in ac.find_iter(text) {
-        // Aho-Corasick matches substrings, so without this an ordinary word
-        // containing a short keyword activates the pattern it gates. 294
-        // keywords are three characters or fewer and fourteen are two, which
-        // made this constant rather than occasional: "Mexi(co)" fired Czech
-        // ICO, "a(cc)ount" fired Colombia Cedula, and "Offi(ce)" fired Peru
-        // Carnet Extranjeria. Those spurious activations are what produced
-        // ~250 findings on a Canadian contact directory that contains no
-        // foreign identifiers at all.
-        if !is_word_bounded(text, mat.start(), mat.end()) {
+    // Aho-Corasick matches substrings, so without the word-boundary check an
+    // ordinary word containing a short keyword activates the pattern it gates.
+    // 294 keywords are three characters or fewer and fourteen are two, which
+    // made this constant rather than occasional: "Mexi(co)" fired Czech ICO,
+    // "a(cc)ount" fired Colombia Cedula, and "Offi(ce)" fired Peru Carnet
+    // Extranjeria. Those spurious activations are what produced ~250 findings
+    // on a Canadian contact directory that contains no foreign identifiers at
+    // all.
+    let mut found: Vec<(usize, usize, usize)> = ac
+        .find_overlapping_iter(text)
+        .filter(|m| is_word_bounded(text, m.start(), m.end()))
+        .map(|m| (m.start(), m.end(), m.pattern().as_usize()))
+        .collect();
+    // Longest first at each position.
+    found.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+
+    // The longest keyword seen at the current start, and the furthest end
+    // reached by any keyword that started earlier.
+    let mut longest_at: Option<(usize, usize)> = None;
+    let mut covered_to = 0;
+    for (start, end, ac_pattern_idx) in found {
+        let longest = match longest_at {
+            Some((s, e)) if s == start => e,
+            _ => {
+                covered_to = covered_to.max(longest_at.map_or(0, |(_, e)| e));
+                longest_at = Some((start, end));
+                end
+            }
+        };
+        // Inside a phrase that began earlier, the phrase is the better
+        // evidence: the "dl" in "manitoba dl" names Manitoba's licence, not
+        // the fifty states that list a bare "dl". A shorter keyword that
+        // *opens* the phrase still counts, since the words after it
+        // ("number", "card") add nothing that contradicts it.
+        if end <= covered_to {
             continue;
         }
-        let ac_pattern_idx = mat.pattern().as_usize();
-        let start = mat.start().min(u32::MAX as usize) as u32;
+        // A keyword may match the beginning of a longer word (see
+        // `is_word_bounded`), but not when a longer keyword explains that word
+        // better: "personalausweis" is the German ID card, not a mention of
+        // "personal".
+        if end < longest
+            && text[..end]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric)
+            && text[end..]
+                .chars()
+                .next()
+                .is_some_and(char::is_alphanumeric)
+        {
+            continue;
+        }
         // Each AC pattern maps to 1+ pattern IDs (because of keyword dedup)
         if let Some(pids) = pattern_to_pids.get(ac_pattern_idx) {
             for &pid in pids {
-                hits[pid as usize].push(start);
+                let at = start.min(u32::MAX as usize) as u32;
+                hits[pid as usize].push(at);
+                if end == longest {
+                    full[pid as usize].push(at);
+                }
             }
         }
     }
 
     // Sort each pattern's positions so binary_search works in has_hit_in_range
-    for positions in &mut hits {
+    for positions in hits.iter_mut().chain(full.iter_mut()) {
         if positions.len() > 1 {
             positions.sort_unstable();
+            positions.dedup();
         }
     }
 
     Some(ContextHitIndex {
         hits,
+        full,
         text_len: text.len().min(u32::MAX as usize) as u32,
     })
 }
@@ -243,7 +387,8 @@ fn is_word_bounded(text: &str, start: usize, end: usize) -> bool {
     // "Mexi(co)", "a(cc)ount" and "Offi(ce)" all fail here because the keyword
     // begins mid-word, which is what makes them coincidences rather than
     // mentions.
-    if kw.chars().next().is_some_and(char::is_alphanumeric)
+    let spaced = |c: char| c.is_alphanumeric() && !is_unspaced_script(c);
+    if kw.chars().next().is_some_and(spaced)
         && text[..start]
             .chars()
             .next_back()
@@ -265,7 +410,7 @@ fn is_word_bounded(text: &str, start: usize, end: usize) -> bool {
     // "certain", `sin` would match "since", `run` would match "running".
     const PREFIX_MATCH_MIN_LEN: usize = 4;
     if kw.chars().count() < PREFIX_MATCH_MIN_LEN
-        && kw.chars().last().is_some_and(char::is_alphanumeric)
+        && kw.chars().last().is_some_and(spaced)
         && text[end..]
             .chars()
             .next()
@@ -274,6 +419,150 @@ fn is_word_bounded(text: &str, start: usize, end: usize) -> bool {
         return false;
     }
     true
+}
+
+/// Tables and lists found in a text, so a value can be tied to the words that
+/// name it.
+///
+/// Proximity works for prose and fails here: a CSV names its columns once, and
+/// a list its contents once, so every row after the first few is further from
+/// that name than any keyword window reaches.
+pub(crate) struct Tables {
+    /// Sorted by start; blocks never overlap.
+    blocks: Vec<Table>,
+}
+
+struct Table {
+    end: usize,
+    /// `None` for a list: one value per line under a heading.
+    delimiter: Option<u8>,
+    /// Byte range of each header cell.
+    header: Vec<(usize, usize)>,
+    /// Start of every data line.
+    lines: Vec<usize>,
+}
+
+/// Lines longer than this are never table rows. Finding a value's column reads
+/// its whole line, so an unbounded line (minified JSON, a one-line dump) with
+/// many matches on it would cost quadratic time.
+const MAX_ROW_BYTES: usize = 4096;
+
+impl Tables {
+    pub(crate) fn find(text: &str) -> Self {
+        const DELIMITERS: [u8; 4] = *b"\t,;|";
+
+        let mut blocks: Vec<Table> = Vec::new();
+        // The block being extended, with its cell count.
+        let mut open: Option<(Table, usize)> = None;
+        // The last non-blank line outside a list, as a possible heading.
+        let mut previous: Option<(usize, usize)> = None;
+        let mut pos = 0;
+        for raw_line in text.split_inclusive('\n') {
+            let line = raw_line.trim_end();
+            let (start, end) = (pos, pos + line.len());
+            pos += raw_line.len();
+            if line.is_empty() {
+                continue;
+            }
+            let fits = line.len() <= MAX_ROW_BYTES;
+            if let Some((table, count)) = open.as_mut() {
+                let same = match table.delimiter {
+                    Some(d) => fits && split_cells(line, d).len() == *count,
+                    None => fits && is_list_value(line),
+                };
+                if same {
+                    table.lines.push(start);
+                    table.end = end;
+                    continue;
+                }
+            }
+            blocks.extend(open.take().map(|(t, _)| t).filter(|t| !t.lines.is_empty()));
+            if !fits {
+                previous = None;
+                continue;
+            }
+            let heading = previous.replace((start, end));
+            if is_list_value(line) {
+                open = heading.map(|heading| {
+                    let list = Table {
+                        end,
+                        delimiter: None,
+                        header: vec![heading],
+                        lines: vec![start],
+                    };
+                    (list, 1)
+                });
+                continue;
+            }
+            open = DELIMITERS
+                .iter()
+                .map(|&d| (d, split_cells(line, d)))
+                .filter(|(_, cells)| cells.len() > 1)
+                .max_by_key(|(_, cells)| cells.len())
+                .map(|(d, cells)| {
+                    let count = cells.len();
+                    let table = Table {
+                        end,
+                        delimiter: Some(d),
+                        header: cells.iter().map(|&(s, e)| (start + s, start + e)).collect(),
+                        lines: Vec::new(),
+                    };
+                    (table, count)
+                });
+        }
+        blocks.extend(open.map(|(t, _)| t).filter(|t| !t.lines.is_empty()));
+        Self { blocks }
+    }
+
+    /// Byte range of the header cell or heading above the byte at `at`, if
+    /// `at` is in a data row.
+    pub(crate) fn header_of(&self, text: &str, at: usize) -> Option<(usize, usize)> {
+        let i = self.blocks.partition_point(|t| t.lines[0] <= at);
+        let table = self.blocks.get(i.checked_sub(1)?)?;
+        if at >= table.end {
+            return None;
+        }
+        let Some(delimiter) = table.delimiter else {
+            return table.header.first().copied();
+        };
+        let row = table.lines.partition_point(|&l| l <= at) - 1;
+        let start = table.lines[row];
+        let end = table.lines.get(row + 1).copied().unwrap_or(table.end);
+        let column = split_cells(text.get(start..end)?, delimiter)
+            .iter()
+            .position(|&(s, e)| (start + s..=start + e).contains(&at))?;
+        table.header.get(column).copied()
+    }
+}
+
+/// Is this line a bare value, optionally bulleted: one token holding a digit?
+fn is_list_value(line: &str) -> bool {
+    let value = line.trim_start();
+    let value = ["- ", "* ", "• "]
+        .iter()
+        .find_map(|b| value.strip_prefix(b))
+        .unwrap_or(value);
+    value.len() <= 64
+        && !value.contains(char::is_whitespace)
+        && !value.contains([',', ';', '|'])
+        && value.bytes().any(|b| b.is_ascii_digit())
+}
+
+/// Split a line into cell byte ranges, ignoring delimiters inside double
+/// quotes.
+fn split_cells(line: &str, delimiter: u8) -> Vec<(usize, usize)> {
+    let mut cells = Vec::new();
+    let (mut start, mut quoted) = (0, false);
+    for (i, &b) in line.as_bytes().iter().enumerate() {
+        if b == b'"' {
+            quoted = !quoted;
+        } else if b == delimiter && !quoted {
+            cells.push((start, i));
+            start = i + 1;
+        }
+    }
+    cells.push((start, line.len()));
+    cells
 }
 
 /// Get context distance for a category.

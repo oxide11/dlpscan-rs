@@ -7,6 +7,31 @@ changed.
 
 ---
 
+## 2026-12-14
+
+### siphon-core 2.12.2
+- **fix(core): overlapping keywords hid each other.** "Tax identification
+  number" (Nigeria) stopped "tax identification" (Germany) from counting. All
+  now count, and the pattern whose full phrase is present wins a tied label.
+- **fix(core): keywords are matched in the text as written too.** Normalization
+  removed the hyphen of `Steuer-ID`, so it never matched. Accented keywords now
+  match in capitals.
+- **feat(core): 133 keywords in local spelling and native script**, the first
+  in Chinese, Japanese, Korean, Arabic, Hebrew, Greek, Cyrillic, Thai, Persian,
+  Urdu, Hindi and Bengali.
+- **fix(core): tokens containing `-`, `_` or `/` are found.** Google API keys
+  went from 41% to 99% of generated samples, dash-separated MAC addresses from
+  0% to 100%, and AWS secrets in `KEY=value` form from 0% to over 99%.
+- **fix(core): a Git commit hash is no longer an AWS secret.**
+- **Behaviour change: a keyword must be near the value.** Patterns that run
+  only when their keyword is present used to accept it anywhere in the
+  document. It must now be within the keyword distance, in the header of the
+  value's table column, in the heading of its list, or before an unbroken run
+  of values. Set `context_required: false` in an override to restore the old
+  behaviour for a pattern.
+
+---
+
 ## 2026-11-04 — the security-audit wave, landed
 
 The work of PR #480, which sat open for seven weeks while `main` moved 85

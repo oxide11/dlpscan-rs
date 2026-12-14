@@ -595,7 +595,7 @@ pub static DETECTIONS: &[(&str, &str, u8, &str, bool, &str)] = &[
     ("Social Media Identifiers", "Twitter Handle", 0, concat!("Quarterly planning notes. The team agreed to move the retros", "pective to Thursday and to close the remaining docume", "ntation tasks before the end of the sprint. Nothing in this paragraph is a customer record."), false, ""),
     ("Social Media Identifiers", "Twitter Handle", 1, "twitter: {@HG", true, ""),
     ("Social Media Identifiers", "Twitter Handle", 2, concat!("INTERNAL MEMO\nRe: account review\n\nQuarterly planning notes. The team agreed to move the retros", "pective to Thursday and to close the remaining docume", "ntation tasks before the end of the sprint. Nothing in this paragraph is a customer record.\n\nOn file:\n  twitter: {@HG\n\nEnd of memo.\n"), true, ""),
-    ("Social Media Identifiers", "Twitter Handle", 3, "twitter: @HG", false, ""),
+    ("Social Media Identifiers", "Twitter Handle", 3, "twitter: {@HG7", false, "no near miss could be constructed: every mutation tried still matched, so this pattern is checking shape and not substance"),
     ("Social Media Identifiers", "Twitter Handle", 4, "twitter: {@\u{200b}HG", true, ""),
     ("Social Media Identifiers", "Hashtag", 0, concat!("Quarterly planning notes. The team agreed to move the retros", "pective to Thursday and to close the remaining docume", "ntation tasks before the end of the sprint. Nothing in this paragraph is a customer record."), false, ""),
     ("Social Media Identifiers", "Hashtag", 1, concat!("hashtag: [#aWAsRlbWP", "9xSWi045CD"), true, ""),
