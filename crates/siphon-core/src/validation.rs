@@ -4583,6 +4583,7 @@ pub fn validate_match(category: &str, sub_category: &str, matched_text: &str) ->
         // are random; Secret Assignment gets a looser one (2.5)
         // because user-chosen passwords are word-shaped.
         "Generic API Key" => is_plausible_api_key(matched_text),
+        "AWS Secret Key" => is_plausible_aws_secret(matched_text),
         "Generic Secret Assignment" => is_plausible_secret_assignment(matched_text),
         // Germany Steuer-ID — 11 digits with an ISO 7064 MOD 11,10
         // check. Without this, `\b\d{11}\b` fires on every 11-digit
@@ -4766,6 +4767,22 @@ pub fn validate_match(category: &str, sub_category: &str, matched_text: &str) ->
         "IMEI" => is_luhn_valid(matched_text),
         _ => true, // No validator — accept
     }
+}
+
+/// Plausibility gate for an AWS secret access key.
+///
+/// The key has no prefix and no checksum: it is 40 random base64 characters.
+/// So the randomness is what there is to test. A Git commit hash is 40 hex
+/// digits in one case, and a file path is 40 characters of words and slashes;
+/// both have the shape and neither is random base64. A real key holds upper
+/// case, lower case and a digit with probability above 99.8%.
+pub fn is_plausible_aws_secret(key: &str) -> bool {
+    let b = key.as_bytes();
+    b.iter().any(u8::is_ascii_uppercase)
+        && b.iter().any(u8::is_ascii_lowercase)
+        && b.iter().any(u8::is_ascii_digit)
+        && b.iter().filter(|&&c| c == b'/').count() <= 4
+        && crate::scanner::char_entropy(key) >= 4.0
 }
 
 /// Plausibility gate for a Reuters Instrument Code (`AAPL.O`, `0005.HK`).
