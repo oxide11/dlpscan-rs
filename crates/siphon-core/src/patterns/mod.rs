@@ -1621,7 +1621,7 @@ pub static PATTERNS: &[PatternDef] = &[
         regex: r"(?:^|[^A-Za-z0-9/+])([A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|$)",
         case_insensitive: false,
         specificity: 0.90,
-        context_required: false,
+        context_required: true,
     },
     PatternDef {
         category: "Cloud Provider Secrets",

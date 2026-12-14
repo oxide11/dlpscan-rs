@@ -23,6 +23,9 @@ changed.
   went from 41% to 99% of generated samples, dash-separated MAC addresses from
   0% to 100%, and AWS secrets in `KEY=value` form from 0% to over 99%.
 - **fix(core): a Git commit hash is no longer an AWS secret.**
+- **Behaviour change: an AWS secret key needs a keyword nearby**, such as
+  `aws`, `secret key` or `SecretAccessKey`. Its shape is also that of any
+  40-character base64 string, so without one it is no longer reported.
 - **Behaviour change: a keyword must be near the value.** Patterns that run
   only when their keyword is present used to accept it anywhere in the
   document. It must now be within the keyword distance, in the header of the

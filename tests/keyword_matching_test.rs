@@ -197,18 +197,24 @@ fn tokens_containing_separators_are_found() {
 #[test]
 fn aws_secrets_are_found_in_assignments() {
     let secret = ["wJalrXUtnFEMI", "K7MDENG", "bPxRfiCYEXAMPLEKEY"].join("/");
-    for text in [
+    for (form, text) in [
         format!("AWS_SECRET_ACCESS_KEY={secret}"),
         format!("aws_secret_access_key = {secret}"),
         format!("\"SecretAccessKey\": \"{secret}\""),
-    ] {
-        let found = scan(&text);
-        assert!(
-            found
-                .iter()
-                .any(|m| m.sub_category == "AWS Secret Key" && m.text == secret),
-            "{text:?} → {found:?}"
-        );
+        format!("secretAccessKey: '{secret}'"),
+        format!("AWS key: {secret}"),
+        format!("secret_key = \"{secret}\""),
+        format!("accessKeyId: \"(see vault)\", key: \"{secret}\""),
+        format!("User name,Secret access key\nci-deploy,{secret}\n"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let found = scan(&text)
+            .iter()
+            .any(|m| m.sub_category == "AWS Secret Key" && m.text == secret);
+        // The message names the form only, never the key.
+        assert!(found, "form {form}");
     }
 }
 
@@ -216,9 +222,20 @@ fn aws_secrets_are_found_in_assignments() {
 fn forty_characters_are_not_enough_to_be_an_aws_secret() {
     for text in [
         "commit 7122cf2a4be5f2d29c8e51b7a6d3f0e94c1b8a75",
-        "SHA1 7122CF2A4BE5F2D29C8E51B7A6D3F0E94C1B8A75",
+        "object 7122CF2A4BE5F2D29C8E51B7A6D3F0E94C1B8A75",
         "see src/components/forms/inputs/TextField2Test",
     ] {
         assert_absent(text, "AWS Secret Key");
     }
+}
+
+/// Any 30 bytes in base64 have the shape of an AWS secret, so the shape counts
+/// only beside a keyword.
+#[test]
+fn base64_is_not_an_aws_secret_without_a_keyword() {
+    let blob = ["q7Rz+Lk2Vw9XbT", "4mNc8Yp/Hs3Jd", "6FgA1uEoK5iSx"].concat();
+    assert_eq!(blob.len(), 40);
+    assert_absent(&format!("data {blob} end"), "AWS Secret Key");
+    assert_absent(&format!("\"digest\": \"{blob}\""), "AWS Secret Key");
+    assert_found(&format!("aws secret {blob} end"), "AWS Secret Key");
 }

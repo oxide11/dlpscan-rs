@@ -569,6 +569,7 @@ pub fn is_context_required(sub_category: &str) -> bool {
             | "PIN Block"              // [0-9A-F]{16}
             | "HSM Key"                // [0-9A-Fa-f]{32,64}
             | "Encryption Key"         // [0-9A-Fa-f]{32,48}
+            | "AWS Secret Key"         // [A-Za-z0-9/+]{40}, also any base64 of that length
             | "Wire Reference Number"  // [A-Z0-9]{16,35}
             | "SEPA Reference"         // [A-Z0-9]{12,35}
             | "Loan Number"            // [A-Z0-9]{8,15}
