@@ -9,6 +9,23 @@ changed.
 
 ## 2026-12-14
 
+### siphon-core 2.12.3
+- **feat(core): keywords match in field names.** `date_of_birth`,
+  `dateOfBirth`, `DATE_OF_BIRTH` and `date-of-birth` all count as "date of
+  birth". Over half of such labels used to find nothing.
+- **fix(core): validators rejected genuine identifiers.** Hong Kong ID used the
+  wrong weights and dropped 90% of them. Singapore FIN had one wrong letter for
+  F and G and a reversed table for M. DEA numbers of business registrants,
+  Belgian BIS numbers and Swedish coordination numbers were never accepted.
+- **fix(core): Norwegian and Jordanian IBANs are found.** Normalization read
+  the O of `NO` and `JO` as a zero.
+- **fix(core): VINs from outside North America and China, and South Korean
+  numbers of people born since October 2020, need not pass the check digit.** Those
+  that fail it are reported only beside a keyword, at a lower score.
+- **feat(core): more ways of writing a password.** Quoted keys (JSON), XML
+  elements, `DB_PASS`, and the labels `Passwort`, `Kennwort`, `mot de passe`,
+  `contraseña` and `senha`.
+
 ### siphon-core 2.12.2
 - **fix(core): overlapping keywords hid each other.** "Tax identification
   number" (Nigeria) stopped "tax identification" (Germany) from counting. All
@@ -34,6 +51,9 @@ changed.
   behaviour for a pattern.
 
 ---
+
+### siphon-core 2.12.3
+- _TODO: replace this stub with the user-facing release notes._
 
 ## 2026-11-04 — the security-audit wave, landed
 

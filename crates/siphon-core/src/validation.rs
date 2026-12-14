@@ -1165,7 +1165,8 @@ pub fn is_valid_uk_postcode(code: &str) -> bool {
 /// DEA numbers are 2 letters + 7 digits. The first letter indicates
 /// registrant type (`A`, `B`, `F`, `M` for practitioners; `P`, `R` for
 /// distributors/researchers; others for mid-level practitioners). The
-/// second letter is the first letter of the registrant's last name.
+/// second character is the first letter of the registrant's last name, or
+/// `9` for a registrant that uses a business address.
 ///
 /// Check digit algorithm:
 ///   sum = (d1 + d3 + d5) + 2 * (d2 + d4 + d6)
@@ -1181,8 +1182,8 @@ pub fn is_valid_dea_number(dea: &str) -> bool {
     if bytes.len() != 9 {
         return false;
     }
-    // First two chars must be letters.
-    if !bytes[0].is_ascii_uppercase() || !bytes[1].is_ascii_uppercase() {
+    // A letter, then a letter or the business registrants' `9`.
+    if !bytes[0].is_ascii_uppercase() || !(bytes[1].is_ascii_uppercase() || bytes[1] == b'9') {
         return false;
     }
     // Valid first-letter registrant type codes.
@@ -2138,13 +2139,21 @@ const SECRET_VALUE_PLACEHOLDERS: &[&str] = &[
 /// matched by Generic API Key or Generic Secret Assignment.
 ///
 /// The matched text follows the shape
-/// `<key>\s*[=:]\s*["']?<value>["']?`. We split at the first `=` or `:`,
+/// `<key>["']?\s*[=:]\s*["']?<value>["']?`, or an XML element. We split at the first `=` or `:`,
 /// strip surrounding whitespace, peel one optional pair of matching
 /// quotes, and return whatever's left. The regex already guarantees the
 /// shape, so this is a syntactic split rather than a parse — failures
 /// are treated as "value is the entire matched text" which is
 /// conservative (the entropy check still fires on it).
 fn extract_secret_value(matched: &str) -> &str {
+    // `<password>value</password>`
+    if matched.starts_with('<') {
+        return matched
+            .trim_end_matches("</")
+            .rsplit('>')
+            .next()
+            .unwrap_or(matched);
+    }
     let split_pos = matched.char_indices().find(|(_, c)| *c == '=' || *c == ':');
     let after = match split_pos {
         Some((idx, _)) => &matched[idx + 1..],
@@ -2227,6 +2236,13 @@ pub fn is_plausible_secret_assignment(matched: &str) -> bool {
         return false;
     }
     if secret_value_obviously_invalid(value) {
+        return false;
+    }
+    // "pass" is also an ordinary word and a common name in source code
+    // (`raw_pass: run(text)`), so there the value has to look chosen.
+    let key = matched.split(['=', ':']).next().unwrap_or("");
+    let key = key.trim_end_matches(['"', '\'', ' ', '\t']);
+    if key.to_ascii_lowercase().ends_with("pass") && !value.bytes().any(|b| b.is_ascii_digit()) {
         return false;
     }
     crate::scanner::char_entropy(value) >= 2.5
@@ -2395,10 +2411,10 @@ pub fn is_valid_belgium_nrn(nrn: &str) -> bool {
     if digits.iter().all(|&d| d == digits[0]) {
         return false;
     }
-    // Structural DOB gate. Month after stripping gender offset
-    // must be in 1..=12; day in 1..=31.
+    // Structural DOB gate. People outside the national register get a BIS
+    // number, whose month is raised by 20 or 40.
     let month = digits[2] * 10 + digits[3];
-    if !(1..=12).contains(&month) {
+    if !matches!(month, 1..=12 | 21..=32 | 41..=52) {
         return false;
     }
     let day = digits[4] * 10 + digits[5];
@@ -3113,10 +3129,12 @@ pub fn is_valid_sweden_pin(pin: &str) -> bool {
     if digits.iter().all(|&d| d == digits[0]) {
         return false;
     }
-    // DOB structural gate on the first 6 digits (YYMMDD).
+    // DOB structural gate on the first 6 digits (YYMMDD). A coordination
+    // number, given to people not registered as resident, has 60 added to
+    // the day.
     let month = digits[2] * 10 + digits[3];
     let day = digits[4] * 10 + digits[5];
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !(1..=12).contains(&month) || !matches!(day, 1..=31 | 61..=91) {
         return false;
     }
     // Standard Luhn over all 10 digits.
@@ -3238,18 +3256,18 @@ fn singapore_id_check_letter(prefix: char, digits: &[u32; 7]) -> Option<char> {
             ['J', 'Z', 'I', 'H', 'G', 'F', 'E', 'D', 'C', 'B', 'A'],
         ),
         // FIN: F = pre-2000 foreign, G = 2000+ foreign, M =
-        // post-2022 foreign. F/G share a table; M uses its own.
+        // 2022+ foreign. The M table has J where F/G have M.
         'F' => (
             0u32,
-            ['X', 'W', 'U', 'T', 'R', 'Q', 'P', 'N', 'J', 'L', 'K'],
+            ['X', 'W', 'U', 'T', 'R', 'Q', 'P', 'N', 'M', 'L', 'K'],
         ),
         'G' => (
             4u32,
-            ['X', 'W', 'U', 'T', 'R', 'Q', 'P', 'N', 'J', 'L', 'K'],
+            ['X', 'W', 'U', 'T', 'R', 'Q', 'P', 'N', 'M', 'L', 'K'],
         ),
         'M' => (
             3u32,
-            ['K', 'L', 'J', 'N', 'P', 'Q', 'R', 'T', 'U', 'W', 'X'],
+            ['X', 'W', 'U', 'T', 'R', 'Q', 'P', 'N', 'J', 'L', 'K'],
         ),
         _ => return None,
     };
@@ -3315,8 +3333,8 @@ pub fn is_valid_singapore_fin(fin: &str) -> bool {
 ///   * 1-letter prefix: pad position 0 with a space (value 36),
 ///     so positions 0-7 = [space, letter, d1, d2, d3, d4, d5, d6].
 ///   * 2-letter prefix: positions 0-7 = [L1, L2, d1..d6].
-///   * Letter values: A=1, B=2, …, Z=26.
-///   * Weights: `[8, 7, 6, 5, 4, 3, 2, 1]` for positions 0-7,
+///   * Letter values: A=10, B=11, …, Z=35.
+///   * Weights: `[9, 8, 7, 6, 5, 4, 3, 2]` for positions 0-7,
 ///     plus weight 1 for the check position.
 ///   * Sum must be ≡ 0 mod 11. The check character 'A' contributes
 ///     value 10 to the sum.
@@ -3333,15 +3351,15 @@ pub fn is_valid_hong_kong_id(id: &str) -> bool {
                 return false;
             }
             let v1 = 36u32; // pad
-            let v2 = chars[0] as u32 - 'A' as u32 + 1;
+            let v2 = chars[0] as u32 - 'A' as u32 + 10;
             ([v1, v2], 1)
         }
         9 => {
             if !chars[0].is_ascii_uppercase() || !chars[1].is_ascii_uppercase() {
                 return false;
             }
-            let v1 = chars[0] as u32 - 'A' as u32 + 1;
-            let v2 = chars[1] as u32 - 'A' as u32 + 1;
+            let v1 = chars[0] as u32 - 'A' as u32 + 10;
+            let v2 = chars[1] as u32 - 'A' as u32 + 10;
             ([v1, v2], 2)
         }
         _ => return false,
@@ -3363,9 +3381,9 @@ pub fn is_valid_hong_kong_id(id: &str) -> bool {
     } else {
         return false;
     };
-    // Weighted sum: 8 positions with weights [8,7,6,5,4,3,2,1],
+    // Weighted sum: 8 positions with weights [9,8,7,6,5,4,3,2],
     // then the check position with weight 1. Total must be 0 mod 11.
-    let weights = [8u32, 7, 6, 5, 4, 3, 2, 1];
+    let weights = [9u32, 8, 7, 6, 5, 4, 3, 2];
     let values = [
         prefix_vals[0],
         prefix_vals[1],
@@ -4805,6 +4823,46 @@ pub fn is_plausible_ric(ric: &str) -> bool {
         && (symbol.bytes().any(|b| b.is_ascii_alphabetic()) || digits >= 4)
 }
 
+/// Could this value be genuine although its check digit does not add up?
+///
+/// Two identifiers carry a check digit only some of the time, and nothing in
+/// the value says which case it is:
+///
+/// - **VIN:** North America and China require the check digit. Elsewhere
+///   position 9 is the manufacturer's to use.
+/// - **South Korea RRN:** since October 2020 the last six digits of a newly
+///   issued number are random. Only births from then on qualify: a few older
+///   numbers have been reissued too, but too few to give up the check for
+///   everyone born before.
+///
+/// Such a value is far weaker evidence than one that passes, so the scanner
+/// reports it only beside a keyword and without the keyword's score bonus.
+pub(crate) fn may_lack_check_digit(sub_category: &str, matched: &str) -> bool {
+    match sub_category {
+        "VIN" => {
+            let b = matched.as_bytes();
+            b.len() == 17
+                && !matches!(b[0], b'1'..=b'5' | b'L')
+                && b.iter()
+                    .all(|c| matches!(c, b'0'..=b'9' | b'A'..=b'Z') && !b"IOQ".contains(c))
+                && b.iter().filter(|c| c.is_ascii_alphabetic()).count() >= 3
+                && b[13..].iter().all(u8::is_ascii_digit)
+        }
+        "South Korea RRN" => {
+            let digits: Vec<u8> = matched.bytes().filter(u8::is_ascii_digit).collect();
+            let pair = |i: usize| (digits[i] - b'0') * 10 + digits[i + 1] - b'0';
+            digits.len() == 13
+                && (1..=12).contains(&pair(2))
+                && (1..=31).contains(&pair(4))
+                // Born in the 2000s (3, 4; foreigners 7, 8), in October 2020 or later.
+                && matches!(digits[6], b'3' | b'4' | b'7' | b'8')
+                && (u32::from(pair(0)) * 100 + u32::from(pair(2))) >= 2010
+                && digits[7..].iter().any(|&d| d != digits[7])
+        }
+        _ => false,
+    }
+}
+
 /// Whether `validate_match` checks a real check digit (or checksum) for this
 /// sub-category, as opposed to a structural or plausibility filter.
 ///
@@ -5119,6 +5177,11 @@ mod tests {
         assert!(is_valid_singapore_fin("F1234567N"));
         // G with offset +4: sum = 110, mod 11 = 0, F_TABLE[0] = 'X'.
         assert!(is_valid_singapore_fin("G1234567X"));
+        // The tables differ at index 8: M for F and G, J for the M series.
+        // sum = 96, mod 11 = 8.
+        assert!(is_valid_singapore_fin("F1234562M"));
+        // 106 + 3 = 109, mod 11 = 10.
+        assert!(is_valid_singapore_fin("M1234567K"));
     }
 
     #[test]
@@ -5134,33 +5197,25 @@ mod tests {
 
     #[test]
     fn test_hong_kong_id_valid() {
-        // 1-letter form (8 chars: L + 6 digits + check).
-        // Z683322A — hand-verified. Padded space(36), Z=26,
-        // 6,8,3,3,2,2; weighted sum = 573; + 10 (A=10) = 583;
-        // 583 = 53*11 → mod 11 = 0 ✓.
-        assert!(is_valid_hong_kong_id("Z683322A"));
-        assert!(is_valid_hong_kong_id("Z683322(A)"));
-        // A1111113 — hand-verified. Padded space(36), A=1,
-        // 1,1,1,1,1,1; weighted sum = 316; + 3 = 319; 319 = 29*11
-        // → mod 11 = 0 ✓.
-        assert!(is_valid_hong_kong_id("A1111113"));
-        // 2-letter form (9 chars): AB123456A —
-        // values 1,2,1,2,3,4,5,6; weights 8..1; sum = 78;
-        // + 10 (A=10) = 88; 88 = 8*11 → mod 11 = 0 ✓.
-        assert!(is_valid_hong_kong_id("AB123456A"));
-        assert!(is_valid_hong_kong_id("AB123456(A)"));
+        // Widely published examples.
+        assert!(is_valid_hong_kong_id("A123456(3)"));
+        assert!(is_valid_hong_kong_id("A1234563"));
+        assert!(is_valid_hong_kong_id("G123456(A)"));
+        // Two letters: 10*9 + 11*8 + 9*7+8*6+7*5+6*4+5*3+4*2 = 371;
+        // 371 + 3 = 374 = 34*11.
+        assert!(is_valid_hong_kong_id("AB987654(3)"));
     }
 
     #[test]
     fn test_hong_kong_id_invalid() {
         // Bumped check char on valid inputs.
-        assert!(!is_valid_hong_kong_id("Z6833220"));
-        assert!(!is_valid_hong_kong_id("A1111110"));
-        assert!(!is_valid_hong_kong_id("AB1234560"));
+        assert!(!is_valid_hong_kong_id("A123456(4)"));
+        assert!(!is_valid_hong_kong_id("G123456(0)"));
+        assert!(!is_valid_hong_kong_id("AB987654(2)"));
         // Wrong length (no check, 7 chars).
         assert!(!is_valid_hong_kong_id("A111111"));
         // Lowercase prefix — rejected (spec is uppercase).
-        assert!(!is_valid_hong_kong_id("z683322a"));
+        assert!(!is_valid_hong_kong_id("a1234563"));
     }
 
     #[test]

@@ -5,7 +5,7 @@
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use once_cell::sync::Lazy;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod keywords;
@@ -82,6 +82,49 @@ impl ContextHitIndex {
             );
             mine.sort_unstable();
             mine.dedup();
+        }
+    }
+
+    /// Add the hits found in the text's field names, read word by word.
+    /// `offsets` maps each byte of that reading to this index's text.
+    fn add_field_names(
+        &mut self,
+        names: &ContextHitIndex,
+        phrases: &[(u32, u32)],
+        offsets: &[u32],
+    ) {
+        // The "dl" of `alaska_dl` was a keyword by itself until the words were
+        // read apart; inside the phrase it is not (see `index_words`).
+        let phrases: Vec<(u32, u32)> = phrases
+            .iter()
+            .map(|&(s, e)| (offsets[s as usize], offsets[e as usize]))
+            .collect();
+        let inside_phrase = |p: u32| {
+            let i = phrases.partition_point(|&(s, _)| s < p);
+            i > 0 && p < phrases[i - 1].1
+        };
+        for positions in self.hits.iter_mut().chain(self.full.iter_mut()) {
+            positions.retain(|&p| !inside_phrase(p));
+        }
+        for pid in 0..self.hits.len() {
+            if names.hits[pid].is_empty() {
+                continue;
+            }
+            let at = |p: &u32| offsets[*p as usize];
+            // "cedula" was the longest keyword in `cedula_ciudadania` until the
+            // words were read apart; it is now only the phrase's opening.
+            let opening: Vec<u32> = names.hits[pid]
+                .iter()
+                .filter(|p| names.full[pid].binary_search(p).is_err())
+                .map(at)
+                .collect();
+            self.full[pid].retain(|p| opening.binary_search(p).is_err());
+            self.hits[pid].extend(names.hits[pid].iter().map(at));
+            self.full[pid].extend(names.full[pid].iter().map(at));
+            for positions in [&mut self.hits[pid], &mut self.full[pid]] {
+                positions.sort_unstable();
+                positions.dedup();
+            }
         }
     }
 
@@ -282,6 +325,156 @@ fn is_unspaced_script(c: char) -> bool {
 /// Search text for all context keywords using Aho-Corasick.
 /// Returns a ContextHitIndex with per-pattern-ID sorted position lists.
 pub fn build_hit_index(text: &str) -> Option<ContextHitIndex> {
+    let (mut index, _) = index_words(text)?;
+
+    // `date_of_birth` and `dateOfBirth` hold the keyword "date of birth", but
+    // not as it is spelled in the keyword table. Such names are looked up a
+    // second time with their words apart.
+    let (words, offsets) = split_field_names(text);
+    if !words.is_empty() {
+        let (names, phrases) = index_words(&words)?;
+        index.add_field_names(&names, &phrases, &offsets);
+    }
+    Some(index)
+}
+
+/// Longest field name that is split. Longer runs are tokens, not names.
+const MAX_FIELD_NAME: usize = 64;
+
+/// Collect the field names of a text, one per line, with a space between their
+/// words: `date_of_birth`, `dateOfBirth` and `date-of-birth` all become
+/// "date of birth". The second value maps each byte back to the text.
+fn split_field_names(text: &str) -> (String, Vec<u32>) {
+    let mut words = String::new();
+    let mut offsets = Vec::new();
+    // Names already seen to hold no keyword. Logs and JSON repeat a few names
+    // thousands of times.
+    let mut idle: HashSet<&str> = HashSet::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        // Most runs are plain words. This loop only has to rule those out, so it
+        // reads bytes and leaves non-ASCII characters to `push_field_names`.
+        let start = i;
+        let mut joined = false;
+        while let Some(&b) = bytes.get(i) {
+            match b {
+                b'a'..=b'z' | b'0'..=b'9' => {}
+                b'A'..=b'Z' | b'_' | b'-' | 0x80.. => joined |= i > start,
+                _ => break,
+            }
+            i += 1;
+        }
+        if joined {
+            push_field_names(text, start, i, &mut words, &mut offsets, &mut idle);
+        }
+        i += 1;
+    }
+    (words, offsets)
+}
+
+fn has_keyword(text: &str) -> bool {
+    AC_MATCHER.as_ref().as_ref().is_some_and(|(ac, _)| {
+        ac.find_overlapping_iter(text)
+            .any(|m| is_word_bounded(text, m.start(), m.end()))
+    })
+}
+
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-')
+}
+
+/// Append the field names within `from..to` to `words` and `offsets`.
+fn push_field_names<'t>(
+    text: &'t str,
+    from: usize,
+    to: usize,
+    words: &mut String,
+    offsets: &mut Vec<u32>,
+    idle: &mut HashSet<&'t str>,
+) {
+    let mut next = from;
+    for part in text[from..to].split_inclusive(|c: char| !is_name_char(c)) {
+        let at = next;
+        next += part.len();
+        let name = part.trim_end_matches(|c: char| !is_name_char(c));
+        if name.len() > MAX_FIELD_NAME || idle.contains(name) {
+            continue;
+        }
+        let Some(breaks) = word_breaks(name) else {
+            idle.insert(name);
+            continue;
+        };
+        let written = words.len();
+        for (i, c) in name.char_indices() {
+            let pos = (at + i) as u32;
+            if breaks.contains(&i) {
+                words.push(' ');
+                offsets.push(pos);
+                if matches!(c, '_' | '-') {
+                    continue;
+                }
+            }
+            words.push(c);
+            offsets.extend(std::iter::repeat_n(pos, c.len_utf8()));
+        }
+        if !has_keyword(&words[written..]) {
+            idle.insert(name);
+            words.truncate(written);
+            offsets.truncate(written);
+            continue;
+        }
+        words.push('\n');
+        offsets.push((at + name.len()) as u32);
+    }
+}
+
+/// Where the words of a field name meet, or `None` if it is a single word or
+/// does not look like a name.
+fn word_breaks(name: &str) -> Option<Vec<usize>> {
+    // Random tokens change case constantly, and the pieces spell short keywords
+    // by chance. Names hold few digits (`icd10Code`) and whole words.
+    const MAX_DIGITS: usize = 2;
+
+    let chars: Vec<(usize, char)> = name.char_indices().collect();
+    let mut breaks = Vec::new();
+    let mut by_case = false;
+    for i in 1..chars.len().saturating_sub(1) {
+        let (at, c) = chars[i];
+        let (before, after) = (chars[i - 1].1, chars[i + 1].1);
+        if matches!(c, '_' | '-') {
+            breaks.push(at);
+        } else if c.is_uppercase()
+            // dateOf|Birth, and the end of an acronym: SSN|Number
+            && (before.is_lowercase()
+                || before.is_ascii_digit()
+                || (before.is_uppercase() && after.is_lowercase()))
+        {
+            breaks.push(at);
+            by_case = true;
+        }
+    }
+    if breaks.is_empty() || !name.contains(char::is_alphabetic) {
+        return None;
+    }
+    if by_case {
+        let digits = name.bytes().filter(u8::is_ascii_digit).count();
+        let mut from = 0;
+        let whole_words = breaks.iter().chain([&name.len()]).all(|&to| {
+            let word = name[from..to].trim_start_matches(['_', '-']);
+            from = to;
+            word.is_empty() || word.chars().count() > 1
+        });
+        if digits > MAX_DIGITS || !whole_words {
+            return None;
+        }
+    }
+    Some(breaks)
+}
+
+/// Index the keywords of a text exactly as spelled in the keyword table. Also
+/// returns the range of every phrase (keyword of several words), in order.
+fn index_words(text: &str) -> Option<(ContextHitIndex, Vec<(u32, u32)>)> {
     let (ac, pattern_to_pids) = AC_MATCHER.as_ref().as_ref()?;
 
     // Pre-allocate per-pattern-ID vectors (one per CONTEXT_KEYWORDS entry)
@@ -308,12 +501,16 @@ pub fn build_hit_index(text: &str) -> Option<ContextHitIndex> {
     // reached by any keyword that started earlier.
     let mut longest_at: Option<(usize, usize)> = None;
     let mut covered_to = 0;
+    let mut phrases = Vec::new();
     for (start, end, ac_pattern_idx) in found {
         let longest = match longest_at {
             Some((s, e)) if s == start => e,
             _ => {
                 covered_to = covered_to.max(longest_at.map_or(0, |(_, e)| e));
                 longest_at = Some((start, end));
+                if end > covered_to && text[start..end].contains(' ') {
+                    phrases.push((start as u32, end as u32));
+                }
                 end
             }
         };
@@ -361,11 +558,12 @@ pub fn build_hit_index(text: &str) -> Option<ContextHitIndex> {
         }
     }
 
-    Some(ContextHitIndex {
+    let index = ContextHitIndex {
         hits,
         full,
         text_len: text.len().min(u32::MAX as usize) as u32,
-    })
+    };
+    Some((index, phrases))
 }
 
 /// Is the match at `start..end` a whole word rather than part of a longer one?
