@@ -74,7 +74,7 @@ fn hebrew_and_arabic_prefixes() {
 
 #[test]
 fn hyphenated_keywords_in_field_names() {
-    assert_found(r#"{"steuer_id": "83871994709"}"#, "Germany Tax ID");
+    assert_found(r#"{"steuer_id": "74310835927"}"#, "Germany Tax ID");
     assert_found(r#"{"id_kood": "55205029801"}"#, "Estonia Isikukood");
 }
 
@@ -87,7 +87,7 @@ fn window_measured_from_the_keyword_edge_facing_the_value() {
     );
     assert_found(
         "Steueridentifikationsnummer Nationality           Date of issue\n\
-         83871994709                 FRENCH                01 JAN 2020",
+         74310835927                 FRENCH                01 JAN 2020",
         "Germany Tax ID",
     );
 }

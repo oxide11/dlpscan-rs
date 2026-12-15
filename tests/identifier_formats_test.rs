@@ -193,3 +193,59 @@ fn card_numbers_that_look_like_hex_are_found() {
     assert_found("Card number: 4163566066576021", "Visa");
     assert_found("Card on file 4230237221315254 thanks", "Visa");
 }
+
+// ── Validator review ────────────────────────────────────────────────────
+
+#[test]
+fn identifiers_the_validators_rejected() {
+    // Argentina: a check value of 10 is written 9; type 34 exists.
+    assert_found("cuil: 20-80461987-9 end", "Argentina CUIL/CUIT");
+    assert_found("cuil: 34-83736848-2 end", "Argentina CUIL/CUIT");
+    // Belgium: birth date not known (month or day 00).
+    assert_found("rijksregisternummer: 71.00.00-429.92 end", "Belgium NRN");
+    assert_found("rijksregisternummer: 73.20.00-834.63 end", "Belgium NRN");
+    // Brazil: the alphanumeric CNPJ, issued since July 2026.
+    assert_found("cnpj: 37.6HS.CU7/PM9Q-89 end", "Brazil CNPJ");
+    // DEA registrant letters S, T and U.
+    assert_found("dea: SP7434498 end", "DEA Number");
+    // South Africa: citizenship digit 2 (refugee).
+    assert_found("south african id: 2909112830286 end", "South Africa ID");
+    // IBAN registry countries that were missing (Burundi).
+    assert_found("IBAN BI54 SMRJ 9528 3699 1146 8266 755", "IBAN Generic");
+}
+
+#[test]
+fn identifiers_the_regexes_could_not_match() {
+    // Fedwire IMAD is 22 characters.
+    assert_found("imad: 20220504B1QGC250364498 end", "Fedwire IMAD");
+    // France NIR: sex digit 3-8 forms and months outside 01-12.
+    assert_found("insee: 865116989595894 end", "France NIR");
+    assert_found("insee: 254622487270230 end", "France NIR");
+    // Italy: omocodia, letters standing in for digits.
+    assert_found(
+        "codice fiscale: RIHXOSULC26DQ31Q end",
+        "Italy Codice Fiscale",
+    );
+    // Sweden: the 12-digit form with the century.
+    assert_found("personnummer: 19280167-7721 end", "Sweden PIN");
+    assert_found("personnummer: 192801677721 end", "Sweden PIN");
+    // MICR: the transit and dash symbols.
+    assert_found("micr: ⑈306455812⑈ 9577123682⑉ 8120 end", "MICR Line");
+    assert_found("⑆021000021⑆ 123456789⑈ 0123", "MICR Line");
+    // UK postcode GIR 0AA, email on a newer TLD.
+    assert_found("postcode: GIR 0AA end", "UK Postcode");
+    assert_found("email: jane.doe@example-corp.london end", "Email Address");
+    // Passwords of 8-11 characters that mix kinds of character.
+    assert_found("password = \"Summer287!\"", "Generic Secret Assignment");
+}
+
+#[test]
+fn checks_that_were_too_loose() {
+    // An uppercase hash is not a loan identifier: a ULI opens with an LEI.
+    assert_absent(
+        "hash 5FECEB66FFC86F38D952786C6D696C79 ok",
+        "Universal Loan Identifier",
+    );
+    // An IMAD-shaped reference with no keyword is not reported.
+    assert_absent("Ref 20250311QX7Z1KPA123456 ok", "Fedwire IMAD");
+}

@@ -7,6 +7,35 @@ changed.
 
 ---
 
+## 2026-12-15
+
+### siphon-core 2.13.1
+- **fix(core): validators no longer reject real identifiers.** IBANs from
+  Burundi, Djibouti, the Falklands, Honduras, Mongolia, Nicaragua, Oman,
+  Russia, Somalia and Yemen; DEA numbers starting N, S, T or U; South African
+  IDs of refugees (citizenship digit 2); Belgian national numbers with an
+  unknown birth date; Brazilian alphanumeric CNPJs (from July 2026); Swedish
+  12-digit personal numbers; Argentine CUITs with prefix 34 or check 9;
+  e-mail addresses on about 50 more delegated gTLDs; Bitcoin Taproot
+  addresses (BIP-350); and Spanish NIEs starting K, L or M (validator only).
+- **fix(core): checksums now follow the published rules.** FIGI uses the
+  Bloomberg check (and position 3 must be G); the German tax ID uses the
+  BZSt digit-repeat rule; a ULI also needs a valid LEI as its first 20
+  characters, so hex hashes are no longer reported as ULIs.
+- **fix(core): regexes that could not match real values.** Fedwire IMAD is
+  22 characters (date, 8-character code, 6-digit sequence), not 26, and now
+  needs an IMAD keyword nearby; MICR lines with the E-13B transit/on-us
+  symbols; UK GIR 0AA; French NIRs for sex digits 3, 4, 7, 8 and unknown
+  months; Italian codici fiscali with omocodia letters.
+- **fix(core): looser checks tightened.** Shortest phone numbers for Italy,
+  Austria, Germany and Peru; passwords of 8-11 characters are reported when
+  they mix at least three character classes.
+- Known trade-off: the wider CNPJ, Swedish and French NIR formats match a few
+  more look-alike references (about 1 in 130-200 random SKUs and order
+  numbers in testing), still filtered by their checksums.
+
+---
+
 ## 2026-12-14
 
 ### siphon-core 2.13.0
