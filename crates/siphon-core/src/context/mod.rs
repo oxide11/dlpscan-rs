@@ -32,7 +32,8 @@ pub struct ContextEntry {
 /// Hit index from Aho-Corasick search — stores positions of keyword matches.
 /// Keyed by pattern ID (u32) interned from the CONTEXT_KEYWORDS table.
 pub struct ContextHitIndex {
-    /// Map from pattern ID → sorted list of start positions.
+    /// Map from pattern ID → sorted list of keyword positions: the first and
+    /// the last byte of every keyword found.
     /// Pattern ID is the index into CONTEXT_KEYWORDS, which is stable and
     /// allows zero-allocation lookups via direct indexing.
     hits: Vec<Vec<u32>>,
@@ -128,6 +129,42 @@ impl ContextHitIndex {
         }
     }
 
+    /// How many patterns have a whole keyword starting or ending at each
+    /// position. A keyword many patterns share ("driver license number")
+    /// says less about which one is meant than a keyword only one holds.
+    pub(crate) fn owners_by_position(&self) -> HashMap<u32, u32> {
+        let mut counts = HashMap::new();
+        for positions in &self.full {
+            for &p in positions {
+                *counts.entry(p).or_insert(0) += 1;
+            }
+        }
+        counts
+    }
+
+    /// The fewest owners of any whole keyword of this pattern within its
+    /// window around `start..end`.
+    pub(crate) fn rarest_name(
+        &self,
+        category: &str,
+        sub: &str,
+        start: usize,
+        end: usize,
+        owners: &HashMap<u32, u32>,
+    ) -> Option<u32> {
+        let pid = lookup_pattern_id(category, sub)?;
+        let distance = get_distance_for(category, sub);
+        let from = start.saturating_sub(distance) as u32;
+        let to = (end + distance) as u32;
+        let positions = &self.full[pid];
+        let i = positions.partition_point(|&p| p < from);
+        positions[i..]
+            .iter()
+            .take_while(|&&p| p < to)
+            .filter_map(|p| owners.get(p).copied())
+            .min()
+    }
+
     /// Was any keyword of this pattern found anywhere?
     pub(crate) fn has_hits(&self, category: &str, sub: &str) -> bool {
         lookup_pattern_id(category, sub).is_some_and(|pid| !self.hits[pid].is_empty())
@@ -139,7 +176,7 @@ impl ContextHitIndex {
         let Some(pid) = lookup_pattern_id(category, sub) else {
             return false;
         };
-        let distance = get_distance_for(category);
+        let distance = get_distance_for(category, sub);
         let from = start.saturating_sub(distance) as u32;
         let to = (end + distance) as u32;
         let positions = &self.full[pid];
@@ -288,7 +325,25 @@ static AC_MATCHER: Lazy<AcMatcherInner> = Lazy::new(|| {
 /// are therefore added in lower, upper and title case.
 fn keyword_case_forms(kw: &str) -> Vec<String> {
     let lower = kw.to_lowercase();
-    if lower.is_ascii() {
+    // Field names are read with `-` as a word break (`steuer_id`, `steuerId`
+    // become "steuer id"), so a hyphenated keyword needs its spaced spelling.
+    if lower.contains('-') {
+        let mut forms = keyword_case_forms(&lower.replace('-', " "));
+        forms.extend(keyword_case_forms_one(&lower));
+        forms.sort();
+        forms.dedup();
+        return forms;
+    }
+    keyword_case_forms_one(&lower)
+}
+
+fn keyword_case_forms_one(lower: &str) -> Vec<String> {
+    let lower = lower.to_string();
+    // Turkish capitalises i as İ: "T.C. KİMLİK NO" is not "T.C. KIMLIK NO"
+    // to an automaton.
+    let turkish =
+        lower.contains(['ğ', 'ı', 'ş']) || lower.contains("kimlik") || lower.contains("vergi");
+    if lower.is_ascii() && !turkish {
         return vec![lower];
     }
     let mut title = String::with_capacity(lower.len());
@@ -301,7 +356,45 @@ fn keyword_case_forms(kw: &str) -> Vec<String> {
         }
         at_word_start = c.is_whitespace() || c == '-';
     }
-    let mut forms = vec![lower.to_uppercase(), title, lower];
+    // Sentence case: "Лична карта", "Αριθμός ταυτότητας". Title case only
+    // covers it when the phrase is one word.
+    let mut sentence = String::with_capacity(lower.len());
+    let mut chars = lower.chars();
+    if let Some(c) = chars.next() {
+        sentence.extend(c.to_uppercase());
+        sentence.extend(chars);
+    }
+    let mut forms = vec![lower.to_uppercase(), title, sentence];
+    // Greek capitals are written without accents: ΑΡΙΘΜΟΣ, not ΑΡΙΘΜΌΣ.
+    if lower.contains(|c: char| ('\u{0370}'..='\u{03FF}').contains(&c)) {
+        let bare: String = lower
+            .chars()
+            .map(|c| match c {
+                'ά' => 'α',
+                'έ' => 'ε',
+                'ή' => 'η',
+                'ί' | 'ϊ' | 'ΐ' => 'ι',
+                'ό' => 'ο',
+                'ύ' | 'ϋ' | 'ΰ' => 'υ',
+                'ώ' => 'ω',
+                c => c,
+            })
+            .collect();
+        forms.push(bare.to_uppercase());
+        forms.push(bare);
+    }
+    if turkish {
+        let upper: String = lower
+            .chars()
+            .map(|c| match c {
+                'i' => "İ".to_string(),
+                'ı' => "I".to_string(),
+                c => c.to_uppercase().collect(),
+            })
+            .collect();
+        forms.push(upper);
+    }
+    forms.push(lower);
     forms.sort();
     forms.dedup();
     forms
@@ -539,12 +632,21 @@ fn index_words(text: &str) -> Option<(ContextHitIndex, Vec<(u32, u32)>)> {
             continue;
         }
         // Each AC pattern maps to 1+ pattern IDs (because of keyword dedup)
+        //
+        // Both edges of the keyword are recorded, so a window is measured
+        // from whichever edge faces the value. Measured from the start alone,
+        // a long keyword used up its own window: "social security number"
+        // left 26 of 50 bytes, and the Thai national ID label (54 bytes)
+        // could not reach even an adjacent value.
         if let Some(pids) = pattern_to_pids.get(ac_pattern_idx) {
+            let first = start.min(u32::MAX as usize) as u32;
+            let last = (end - 1).min(u32::MAX as usize) as u32;
             for &pid in pids {
-                let at = start.min(u32::MAX as usize) as u32;
-                hits[pid as usize].push(at);
-                if end == longest {
-                    full[pid as usize].push(at);
+                for at in [first, last] {
+                    hits[pid as usize].push(at);
+                    if end == longest {
+                        full[pid as usize].push(at);
+                    }
                 }
             }
         }
@@ -591,6 +693,7 @@ fn is_word_bounded(text: &str, start: usize, end: usize) -> bool {
             .chars()
             .next_back()
             .is_some_and(char::is_alphanumeric)
+        && !after_clitic(&text[..start], kw)
     {
         return false;
     }
@@ -603,10 +706,12 @@ fn is_word_bounded(text: &str, start: usize, end: usize) -> bool {
     // cost two labelled findings when this check was first written without the
     // length exemption.
     //
-    // Short keywords get no such latitude, since a two- or three-character
-    // prefix lands inside ordinary words constantly: `ce` would match
-    // "certain", `sin` would match "since", `run` would match "running".
-    const PREFIX_MATCH_MIN_LEN: usize = 4;
+    // Short keywords get no such latitude, since a short prefix lands inside
+    // ordinary words constantly: `sin` would match "since", and at four and
+    // five letters `itin` matched "itinerary", `paci` "Pacific", `sepa`
+    // "separate" and `firs` "first". Most keywords that short are acronyms,
+    // which do not inflect.
+    const PREFIX_MATCH_MIN_LEN: usize = 6;
     if kw.chars().count() < PREFIX_MATCH_MIN_LEN
         && kw.chars().last().is_some_and(spaced)
         && text[end..]
@@ -617,6 +722,37 @@ fn is_word_bounded(text: &str, start: usize, end: usize) -> bool {
         return false;
     }
     true
+}
+
+/// Hebrew and Arabic write "and", "in", "to" and "the" as a letter joined to
+/// the next word: ומספר זהות is "and identity number", برقم الهوية "with the
+/// identity number". Is `before` such a prefix, standing alone as the start of
+/// a word, in front of a keyword in the same script?
+fn after_clitic(before: &str, kw: &str) -> bool {
+    let hebrew = |c: char| ('\u{05D0}'..='\u{05EA}').contains(&c);
+    let arabic = |c: char| ('\u{0620}'..='\u{064A}').contains(&c);
+    let Some(first) = kw.chars().next() else {
+        return false;
+    };
+    let word_start = before
+        .char_indices()
+        .rev()
+        .take_while(|&(_, c)| c.is_alphanumeric())
+        .last()
+        .map_or(before.len(), |(i, _)| i);
+    let prefix = &before[word_start..];
+    if hebrew(first) {
+        return matches!(
+            prefix,
+            "ו" | "ב" | "ל" | "ה" | "מ" | "ש" | "כ" | "וה" | "שה" | "וב" | "ול"
+        );
+    }
+    if arabic(first) {
+        let rest = prefix.strip_prefix(['و', 'ف']).unwrap_or(prefix);
+        return matches!(rest, "" | "ب" | "ل" | "ك" | "ال" | "بال" | "لل" | "كال")
+            && !prefix.is_empty();
+    }
+    false
 }
 
 /// Tables and lists found in a text, so a value can be tied to the words that
@@ -989,7 +1125,7 @@ pub fn check_context(
     sub_category: &str,
     hit_index: Option<&ContextHitIndex>,
 ) -> bool {
-    let distance = get_distance_for(category);
+    let distance = get_distance_for(category, sub_category);
     let range_start = start.saturating_sub(distance);
     let range_end = (end + distance).min(text.len());
 
@@ -1029,8 +1165,14 @@ pub fn check_context(
     false
 }
 
-/// Get the context distance for a category.
-fn get_distance_for(category: &str) -> usize {
+/// Get the context distance for a pattern.
+///
+/// Patterns in one category may declare different distances (ISIN 50,
+/// Ticker 75; a SAR notice 100 beside 80), so the pattern's own entry decides.
+fn get_distance_for(category: &str, sub_category: &str) -> usize {
+    if let Some(pid) = lookup_pattern_id(category, sub_category) {
+        return CONTEXT_KEYWORDS[pid].2.distance;
+    }
     for &(cat, _, entry) in CONTEXT_KEYWORDS {
         if cat == category {
             return entry.distance;
@@ -1192,6 +1334,11 @@ mod boundary_tests {
     fn standalone_short_keyword_activates() {
         assert!(activates(
             "Czech ICO: 12345678",
+            "Europe - Czech Republic",
+            "Czech ICO"
+        ));
+        assert!(activates(
+            "IČO: 12345678",
             "Europe - Czech Republic",
             "Czech ICO"
         ));

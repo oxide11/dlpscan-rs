@@ -416,6 +416,29 @@ fn prefer_fully_named(
         .map(key)
         .collect();
     matches.retain(|m| !settled.contains(&key(m)) || named(m));
+
+    // Several still named: prefer the one whose keyword fewest patterns
+    // share. "Ohio driver license number" names Ohio with "ohio driver
+    // license" and every state with "driver license number"; the generic
+    // phrase used to tie, and the wrong state won 71 times in 153.
+    if settled.is_empty() {
+        return;
+    }
+    let owners = index.owners_by_position();
+    let rarity = |m: &Match| {
+        let (start, end) = (to_norm(m.span.0), to_norm(m.span.1));
+        index
+            .rarest_name(&m.category, &m.sub_category, start, end, &owners)
+            .unwrap_or(u32::MAX)
+    };
+    let mut best: HashMap<_, u32> = HashMap::new();
+    for m in matches.iter().filter(|m| settled.contains(&key(m))) {
+        let r = rarity(m);
+        best.entry(key(m))
+            .and_modify(|b| *b = (*b).min(r))
+            .or_insert(r);
+    }
+    matches.retain(|m| best.get(&key(m)).is_none_or(|&b| rarity(m) == b));
 }
 
 /// Has an override explicitly said this pattern needs no context?
@@ -2625,11 +2648,9 @@ mod tests {
             ("postal code 150-0001 tokyo", "Japan Postal Code"),
             // ISO, so this is Date ISO — Date of Birth is MM-DD-YYYY.
             ("date of birth: 1985-04-12", "Date ISO"),
-            // Not "Date of Birth": that pattern has the same shape as Date
-            // US, so deduplication keeps one of the two and it is never the
-            // one you asked for. A separate finding, tracked in the
-            // conformance matrix's unseeded list.
-            ("date of birth: 04/12/1985", "Date US"),
+            // Date of Birth outranks Date US, which has the same shape and
+            // the same keywords.
+            ("date of birth: 04/12/1985", "Date of Birth"),
             ("CEP 01310-100 Sao Paulo", "Brazil CEP"),
             ("NDC code 0002-7597-01 on the label", "NDC Code"),
         ] {

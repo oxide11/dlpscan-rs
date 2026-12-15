@@ -877,7 +877,10 @@ pub static PATTERNS: &[PatternDef] = &[
         sub_category: "Date of Birth",
         regex: r"\b(?:0[1-9]|1[0-2])[-/](?:0[1-9]|[12]\d|3[01])[-/](?:19|20)\d{2}\b",
         case_insensitive: false,
-        specificity: 0.40,
+        specificity: 0.42,
+        // Just above Date US, which has the same keywords and matches every
+        // value this does: at a tie the generic date won and this was never
+        // reported.
         context_required: true,
     },
     PatternDef {

@@ -9,6 +9,33 @@ changed.
 
 ## 2026-12-14
 
+### siphon-core 2.13.0
+- **fix(core): a keyword's distance is measured from its edge nearest the
+  value.** Long labels used up their own window, so "social security number"
+  reached 26 bytes and Thai and Hindi ID labels could not reach even an
+  adjacent value. Values under a column header with a long label are found
+  for the same reason. Each pattern's own declared distance now applies, not
+  the first one listed in its category.
+- **fix(core): the rarer keyword decides which pattern a value is.** "Ohio
+  driver license number" with an Ohio licence picked the right state 48 times
+  in 153; it now does 149 times. Date of Birth is reported instead of the
+  generic date with the same keywords.
+- **fix(core): ordinary words no longer act as labels.** Keywords of five
+  letters or fewer must be whole words, so `itin` no longer matches
+  "itinerary", `sepa` "separate" or `paci` "Pacific". Everyday words in other
+  languages (`nie`, `eta`, `bir`, `OCR`, `epic`, `pin`) became longer labels.
+- **fix(core): translations are attached to their own country.** A German
+  Steuernummer was reported as a Thai tax ID, and Canada's and Germany's
+  social insurance labels counted for a US SSN.
+- **feat(core): native labels in more languages**, including Czech, Slovak,
+  Polish, Hungarian, Croatian, Baltic and Turkish licence, ID and passport
+  labels, date of birth in 20 more languages, and labels for China, Israel,
+  Saudi Arabia, Malaysia, Vietnam, Sri Lanka, Kenya and Tanzania.
+- **fix(core): keywords match in sentence case, Greek capitals without
+  accents, and Turkish capitals** ("Лична карта", "ΑΡΙΘΜΟΣ ΤΑΥΤΟΤΗΤΑΣ",
+  "KİMLİK NO"). Hebrew and Arabic one-letter prefixes are allowed, and
+  hyphenated keywords match field names such as `steuer_id`.
+
 ### siphon-core 2.12.3
 - **feat(core): keywords match in field names.** `date_of_birth`,
   `dateOfBirth`, `DATE_OF_BIRTH` and `date-of-birth` all count as "date of
