@@ -21,7 +21,7 @@ The FIN number is G1234567X as shown on the employment pass
 for foreign worker registration.
 
 Hong Kong identity card:
-The HKID card number is A123456(1) as recorded on the
+The HKID card number is A123456(3) as recorded on the
 residential lease agreement.
 
 South Korea resident:

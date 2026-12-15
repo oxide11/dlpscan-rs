@@ -836,7 +836,10 @@ static COMPILED: Lazy<Vec<CompiledPattern>> = Lazy::new(|| {
                 compiled.push(CompiledPattern {
                     regex: re,
                     def: pat,
-                    needs_raw_pass: requires_stripped_separator(pat.regex),
+                    // Normalization reads an O beside digits as a zero, which
+                    // turns the country code of `NO93…` or `JO94…` into `N0`.
+                    needs_raw_pass: requires_stripped_separator(pat.regex)
+                        || pat.sub_category == "IBAN Generic",
                     always_run: is_always_run(pat.sub_category),
                 });
             }
@@ -1261,7 +1264,12 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
             );
 
             // Structural validation (Luhn, SWIFT, CUSIP, SEDOL, TFN, SSN)
-            if !crate::validation::validate_match(pat.category, pat.sub_category, matched_text) {
+            let valid =
+                crate::validation::validate_match(pat.category, pat.sub_category, matched_text);
+            // Reported only beside a keyword; see the context gate below.
+            let unproven =
+                !valid && crate::validation::may_lack_check_digit(pat.sub_category, matched_text);
+            if !valid && !unproven {
                 emit_trace(
                     &config.trace,
                     "primary",
@@ -1349,6 +1357,21 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
                 config.pattern_field_overrides.as_ref(),
             );
 
+            if unproven && !has_context {
+                emit_trace(
+                    &config.trace,
+                    "primary",
+                    "ctx_required",
+                    "drop",
+                    pat.category,
+                    pat.sub_category,
+                    cand_span,
+                    matched_text,
+                    None,
+                    Some("check digit does not match and no context keyword is nearby"),
+                );
+                continue;
+            }
             if ctx_required && !has_context {
                 emit_trace(
                     &config.trace,
@@ -1428,8 +1451,13 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
                 pat.sub_category,
                 config.pattern_field_overrides.as_ref(),
             );
-            let confidence =
-                crate::scoring::compute_confidence_from_source(spec, context_source, ctx_required);
+            // For an unproven value the keyword stands in for the check digit, so
+            // it earns no bonus on top.
+            let confidence = if unproven {
+                spec
+            } else {
+                crate::scoring::compute_confidence_from_source(spec, context_source, ctx_required)
+            };
             if confidence < config.min_confidence {
                 emit_trace(
                     &config.trace,

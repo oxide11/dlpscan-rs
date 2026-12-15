@@ -115,7 +115,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Banking and Financial",
         sub_category: "IBAN Generic",
-        regex: r"\b[A-Z]{2}\d{2}[\s]?[\dA-Z]{4}(?:[\s]?[\dA-Z]{4}){2,7}(?:[\s]?[\dA-Z]{1,4})?\b",
+        regex: r"\b[A-Z]{2}\d{2}[\s]?[\dA-Z]{4}(?:[\s]?[\dA-Z]{4}){1,7}(?:[\s]?[\dA-Z]{1,4})?\b",
         case_insensitive: false,
         specificity: 0.90,
         context_required: false,
@@ -747,7 +747,10 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Generic Secrets",
         sub_category: "Generic Secret Assignment",
-        regex: r#"(?:password|passwd|pwd|secret|token|credential)\s*[=:]\s*["']?[^\s"']{8,}["']?"#,
+        // `key = value` and `"key": "value"`, or `<key>value</key>`. The ASCII
+        // `\b` is deliberate: the Unicode one made this rule 40 times slower
+        // on accented text.
+        regex: r#"(?:password|passwd|pwd|secret|token|credential|passwort|kennwort|mot[ _-]?de[ _-]?passe|contrase[ñn]a|(?:(?-u:\b)|_)(?:senha|pass)|(?-i:[a-z]Pass))["']?\s*[=:]\s*["']?[^\s"']{8,}["']?|<[\w:.-]*(?:password|passwd|pwd|secret|token|passwort|kennwort)\w*>[^\s<>]{8,}</"#,
         case_insensitive: true,
         specificity: 0.40,
         context_required: false,
@@ -1011,7 +1014,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Medical Identifiers",
         sub_category: "DEA Number",
-        regex: r"\b[A-Z]{2}\d{7}\b",
+        regex: r"\b[A-Z][A-Z9]\d{7}\b",
         case_insensitive: false,
         specificity: 0.55,
         context_required: false,
@@ -3805,7 +3808,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Asia-Pacific - China",
         sub_category: "Hong Kong ID",
-        regex: r"\b[A-Z]{1,2}\d{6}\s?\(?[0-9A]\)?\b",
+        regex: r"\b[A-Z]{1,2}\d{6}\s?(?:\([0-9A]\)|[0-9A]\b)",
         case_insensitive: false,
         specificity: 0.65,
         context_required: false,
