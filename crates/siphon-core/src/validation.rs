@@ -253,6 +253,7 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("BE", 16),
     ("BG", 22),
     ("BH", 22),
+    ("BI", 27),
     ("BR", 29),
     ("BY", 28),
     ("CH", 21),
@@ -260,12 +261,14 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("CY", 28),
     ("CZ", 24),
     ("DE", 22),
+    ("DJ", 27),
     ("DK", 18),
     ("DO", 28),
     ("EE", 20),
     ("EG", 29),
     ("ES", 24),
     ("FI", 18),
+    ("FK", 18),
     ("FO", 18),
     ("FR", 27),
     ("GB", 22),
@@ -274,6 +277,7 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("GL", 18),
     ("GR", 27),
     ("GT", 28),
+    ("HN", 28),
     ("HR", 21),
     ("HU", 28),
     ("IE", 22),
@@ -295,11 +299,14 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("MD", 24),
     ("ME", 22),
     ("MK", 19),
+    ("MN", 20),
     ("MR", 27),
     ("MT", 31),
     ("MU", 30),
+    ("NI", 28),
     ("NL", 18),
     ("NO", 15),
+    ("OM", 23),
     ("PK", 24),
     ("PL", 28),
     ("PS", 29),
@@ -307,6 +314,7 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("QA", 29),
     ("RO", 24),
     ("RS", 22),
+    ("RU", 33),
     ("SA", 24),
     ("SC", 31),
     ("SD", 18),
@@ -314,6 +322,7 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("SI", 19),
     ("SK", 24),
     ("SM", 27),
+    ("SO", 23),
     ("ST", 25),
     ("SV", 28),
     ("TL", 23),
@@ -323,6 +332,7 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("VA", 22),
     ("VG", 24),
     ("XK", 20),
+    ("YE", 30),
 ];
 
 /// Validate an IBAN (International Bank Account Number) using the
@@ -609,17 +619,17 @@ static E164_COUNTRY_CODES: &[(&str, u8, u8)] = &[
     ("33", 9, 9),
     ("34", 9, 9),
     ("36", 8, 9),
-    ("39", 9, 11),
+    ("39", 6, 11),
     ("40", 9, 9),
     ("41", 9, 9),
-    ("43", 10, 13),
+    ("43", 4, 13),
     ("44", 9, 10),
     ("45", 8, 8),
     ("46", 7, 13),
     ("47", 8, 8),
     ("48", 9, 9),
-    ("49", 7, 13),
-    ("51", 9, 11),
+    ("49", 5, 15),
+    ("51", 8, 11),
     ("52", 10, 11),
     ("53", 6, 8),
     ("54", 10, 11),
@@ -1103,6 +1113,11 @@ pub fn is_valid_uk_postcode(code: &str) -> bool {
         .filter(|b| !b.is_ascii_whitespace())
         .map(|b| b.to_ascii_uppercase())
         .collect();
+    // GIR 0AA (formerly Girobank) is the one postcode outside the normal
+    // letter rules.
+    if c == b"GIR0AA" {
+        return true;
+    }
     // Shortest is A9 9AA (5), longest AA99 9AA (7).
     if !(5..=7).contains(&c.len()) {
         return false;
@@ -1200,8 +1215,12 @@ pub fn is_valid_dea_number(dea: &str) -> bool {
             | b'K'
             | b'L'
             | b'M'
+            | b'N'
             | b'P'
             | b'R'
+            | b'S'
+            | b'T'
+            | b'U'
             | b'X'
     ) {
         return false;
@@ -1301,62 +1320,34 @@ pub fn is_valid_lei(lei: &str) -> bool {
 }
 
 /// Validate a FIGI (Financial Instrument Global Identifier) check
-/// digit. FIGI is 12 characters: `BBG` prefix + 8 alphanumeric + 1
-/// check digit. The check digit uses a modified Luhn where letters
-/// are converted to their ordinal (A=10..Z=35) and each 2-digit
-/// number contributes its individual digits to the Luhn sum.
+/// digit. FIGI is 12 characters: a 2-letter provider prefix + `G` + 8
+/// alphanumeric + 1 check digit. Each of the first 11 characters takes
+/// its position in `0-9A-Z` (A=10..Z=35); every second one, counting
+/// from the right, is doubled; the decimal digits of all the products
+/// are summed, and the check digit is `(10 - sum % 10) % 10`.
 pub fn is_valid_figi(figi: &str) -> bool {
-    let chars: Vec<char> = figi.chars().collect();
-    if chars.len() != 12 {
+    let bytes = figi.as_bytes();
+    if bytes.len() != 12 || bytes[2] != b'G' {
         return false;
     }
-    if !chars[..3].iter().collect::<String>().eq("BBG") {
-        return false;
-    }
-    if !chars
+    if !bytes
         .iter()
         .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     {
         return false;
     }
-    // Expand characters to digit sequences: digits stay, letters
-    // become 2-digit numbers (A=10..Z=35).
-    let mut expanded_digits: Vec<u32> = Vec::with_capacity(24);
-    for &c in &chars[..11] {
-        if let Some(d) = c.to_digit(10) {
-            expanded_digits.push(d);
-        } else if c.is_ascii_uppercase() {
-            let v = c as u32 - 'A' as u32 + 10;
-            expanded_digits.push(v / 10);
-            expanded_digits.push(v % 10);
-        }
+    let digit_sum = |n: u32| n / 10 + n % 10;
+    let mut sum = 0u32;
+    for (i, &c) in bytes[..11].iter().rev().enumerate() {
+        let v = (c as char).to_digit(36).unwrap_or(0);
+        let v = if i % 2 == 1 { v * 2 } else { v };
+        // v is at most 70, so its digits are its tens and units.
+        sum += digit_sum(v);
     }
-    // Append the check digit.
-    let check_char = chars[11];
-    let check_val = match check_char.to_digit(10) {
-        Some(d) => d,
-        None => return false,
+    let Some(check) = (bytes[11] as char).to_digit(10) else {
+        return false;
     };
-    expanded_digits.push(check_val);
-    // Standard Luhn on the expanded digit sequence.
-    let sum: u32 = expanded_digits
-        .iter()
-        .rev()
-        .enumerate()
-        .map(|(idx, &d)| {
-            if idx % 2 == 1 {
-                let doubled = d * 2;
-                if doubled > 9 {
-                    doubled - 9
-                } else {
-                    doubled
-                }
-            } else {
-                d
-            }
-        })
-        .sum();
-    sum.is_multiple_of(10)
+    (10 - sum % 10) % 10 == check
 }
 
 /// Validate an Australian Medicare card number using the published
@@ -1449,8 +1440,8 @@ pub fn is_valid_south_africa_id(id: &str) -> bool {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return false;
     }
-    // Citizenship: must be 0 or 1.
-    if digits[10] > 1 {
+    // Citizenship: 0 citizen, 1 permanent resident, 2 refugee.
+    if digits[10] > 2 {
         return false;
     }
     // Standard Luhn on all 13 digits.
@@ -1510,13 +1501,13 @@ pub fn is_valid_mers_min(min: &str) -> bool {
 }
 
 /// Validate a Fedwire IMAD (Input Message Accountability Data)
-/// structure. Format: `YYYYMMDD` (8-digit date) + `SSSS` (4-letter
-/// source) + `RRRRRRRR` (8 alphanumeric reference) + `NNNNNN`
-/// (6-digit sequence). This validator checks the date portion for
-/// plausibility: year 1990-2099, month 01-12, day 01-31.
+/// structure. 22 characters: `YYYYMMDD` (input cycle date) + an
+/// 8-character input source + a 6-digit input sequence number. This
+/// validator checks the date portion for plausibility: year
+/// 1990-2099, month 01-12, day 01-31.
 pub fn is_valid_fedwire_imad(imad: &str) -> bool {
     let chars: Vec<char> = imad.chars().collect();
-    if chars.len() != 26 {
+    if chars.len() != 22 {
         return false;
     }
     // First 8 must be digits (date YYYYMMDD).
@@ -1553,6 +1544,12 @@ pub fn is_valid_uli(uli: &str) -> bool {
         .iter()
         .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     {
+        return false;
+    }
+    // A ULI opens with the lender's LEI, which carries its own mod-97
+    // check. Without it, one check in 97 let about 1% of uppercase hex
+    // hashes through as loan identifiers.
+    if !is_valid_lei(&uli[..20]) {
         return false;
     }
     // Mod-97 check over the entire identifier.
@@ -2226,13 +2223,25 @@ pub fn is_plausible_api_key(matched: &str) -> bool {
 /// the well-known word-shaped placeholders.
 ///
 /// Rules:
-///   * regex floor: 8 chars (already enforced); validator floor 12
-///     to add an extra layer above the regex
+///   * length: 12 chars, or 8 when the value mixes at least three of
+///     lower case, upper case, digits and symbols (`Summer287!`)
 ///   * structural: not all-same, not in inline placeholder list
 ///   * entropy: Shannon entropy of the value ≥ 2.5 bits/char
 pub fn is_plausible_secret_assignment(matched: &str) -> bool {
     let value = extract_secret_value(matched);
-    if value.chars().count() < 12 {
+    // Most real passwords are 8 to 11 characters. Below 12 the value has
+    // to look chosen rather than be a word or an identifier.
+    let classes = [
+        value.bytes().any(|b| b.is_ascii_lowercase()),
+        value.bytes().any(|b| b.is_ascii_uppercase()),
+        value.bytes().any(|b| b.is_ascii_digit()),
+        value.bytes().any(|b| !b.is_ascii_alphanumeric()),
+    ]
+    .iter()
+    .filter(|&&c| c)
+    .count();
+    let len = value.chars().count();
+    if len < 8 || (len < 12 && classes < 3) {
         return false;
     }
     if secret_value_obviously_invalid(value) {
@@ -2413,14 +2422,16 @@ pub fn is_valid_belgium_nrn(nrn: &str) -> bool {
     }
     // Structural DOB gate. People outside the national register get a BIS
     // number, whose month is raised by 20 or 40.
+    // Month 00 (or 20, 40 for BIS) and day 00 mean the date of birth is
+    // not known, which the register allows.
     let month = digits[2] * 10 + digits[3];
-    if !matches!(month, 1..=12 | 21..=32 | 41..=52) {
+    if !matches!(month, 0..=12 | 20..=32 | 40..=52) {
         return false;
     }
     let day = digits[4] * 10 + digits[5];
     // Day field is raw day of month 1..=31 (NRN doesn't offset
     // day for gender — gender lives in the serial).
-    if !(1..=31).contains(&day) {
+    if day > 31 {
         return false;
     }
     // Build the first 9 digits as a u64.
@@ -2719,6 +2730,9 @@ pub fn is_valid_spain_dni(dni: &str) -> bool {
         b'X' => (0, 1),
         b'Y' => (1, 1),
         b'Z' => (2, 1),
+        // K, L and M NIFs (Spaniards under 14 or abroad, foreigners
+        // without an NIE) take the letter of their 7 digits alone.
+        b'K' | b'L' | b'M' => (0, 1),
         b if b.is_ascii_digit() => (0, 0),
         _ => return false,
     };
@@ -2828,14 +2842,22 @@ pub fn is_valid_british_nhs(nhs: &str) -> bool {
 /// Second check weights: `[6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]`.
 /// For each: sum mod 11, if remainder < 2 → 0 else 11 - remainder.
 pub fn is_valid_brazil_cnpj(cnpj: &str) -> bool {
-    let digits: Vec<u32> = cnpj
-        .chars()
-        .filter(|c| c.is_ascii_digit())
-        .filter_map(|c| c.to_digit(10))
+    // Since July 2026 the first 12 characters may be letters (RFB IN
+    // 2.229/2024). Each takes its ASCII code minus 48, so digits keep
+    // their value and the weights are unchanged; the check digits stay
+    // numeric.
+    let chars: Vec<u8> = cnpj
+        .bytes()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
         .collect();
-    if digits.len() != 14 {
+    if chars.len() != 14
+        || !chars[12..].iter().all(u8::is_ascii_digit)
+        || chars.iter().any(u8::is_ascii_lowercase)
+    {
         return false;
     }
+    let digits: Vec<u32> = chars.iter().map(|&c| (c - b'0') as u32).collect();
     // RFB explicitly declares all-same-digit CNPJs invalid
     // (same reasoning as CPF — they satisfy the checksum
     // arithmetic but are never issued).
@@ -3118,11 +3140,16 @@ pub fn is_valid_mexico_curp(curp: &str) -> bool {
 /// `YYMMDD-XXXC` where the last digit is the Luhn check computed
 /// over the 9 preceding digits.
 pub fn is_valid_sweden_pin(pin: &str) -> bool {
-    let digits: Vec<u32> = pin
+    let mut digits: Vec<u32> = pin
         .chars()
         .filter(|c| c.is_ascii_digit())
         .filter_map(|c| c.to_digit(10))
         .collect();
+    // The 12-digit form writes the century too (YYYYMMDD-NNNC); the
+    // check digit covers the last ten.
+    if digits.len() == 12 && matches!(digits[0] * 10 + digits[1], 18..=20) {
+        digits.drain(..2);
+    }
     if digits.len() != 10 {
         return false;
     }
@@ -3196,8 +3223,7 @@ pub fn is_valid_denmark_cpr(cpr: &str) -> bool {
 ///   * position 10: check digit.
 ///   * weights `[5, 4, 3, 2, 7, 6, 5, 4, 3, 2]` applied to
 ///     positions 0-9;
-///   * `check = 11 - (sum mod 11)`; map 11 → 0; map 10 → invalid
-///     (AFIP reserves check=10 as not issued).
+///   * `check = 11 - (sum mod 11)`; map 11 → 0; map 10 → 9.
 pub fn is_valid_argentina_cuil(id: &str) -> bool {
     let digits: Vec<u32> = id
         .chars()
@@ -3209,7 +3235,7 @@ pub fn is_valid_argentina_cuil(id: &str) -> bool {
     }
     // Type prefix gate (matches the regex alternation).
     let prefix = digits[0] * 10 + digits[1];
-    let valid_prefix = matches!(prefix, 20 | 23 | 24 | 27 | 30 | 33);
+    let valid_prefix = matches!(prefix, 20 | 23 | 24 | 27 | 30 | 33 | 34);
     if !valid_prefix {
         return false;
     }
@@ -3220,12 +3246,11 @@ pub fn is_valid_argentina_cuil(id: &str) -> bool {
         .map(|(&d, &w)| d * w)
         .sum();
     let r = sum % 11;
-    let check = if r == 0 {
-        0
-    } else if r == 1 {
-        return false; // AFIP reserves check=10 (from r=1) as not issued
-    } else {
-        11 - r
+    // A check value of 10 (r = 1) is written as 9.
+    let check = match r {
+        0 => 0,
+        1 => 9,
+        _ => 11 - r,
     };
     digits[10] == check
 }
@@ -3686,8 +3711,8 @@ fn bech32_hrp_expand(hrp: &[u8]) -> Vec<u8> {
 /// Validate a Bitcoin SegWit (Bech32 / Bech32m) address. BIP-173 defines
 /// the checksum: the polymod of `hrp_expand(hrp) || data_part` must equal
 /// 1 (bech32) or 0x2bc830a3 (bech32m, BIP-350). Bitcoin witness version 0
-/// uses bech32; witness version 1+ (Taproot) uses bech32m. We accept
-/// either so Taproot addresses validate.
+/// uses bech32; witness version 1+ (Taproot) uses bech32m, and each
+/// checksum is accepted only with its own versions.
 pub fn is_valid_bitcoin_bech32(addr: &str) -> bool {
     // Find the HRP / data separator. For Bitcoin mainnet this is always
     // `bc`. The regex requires the address to start with `bc1` so the
@@ -3719,9 +3744,14 @@ pub fn is_valid_bitcoin_bech32(addr: &str) -> bool {
     let mut polymod_input: Vec<u8> = bech32_hrp_expand(hrp);
     polymod_input.extend_from_slice(&data_values);
     let check = bech32_polymod(&polymod_input);
-    // Witness version 0 → bech32 (check == 1)
-    // Witness version 1+ → bech32m (check == 0x2bc830a3)
-    check == 1 || check == 0x2bc830a3
+    // BIP-350: witness version 0 uses bech32 (check == 1); versions 1-16
+    // use bech32m (check == 0x2bc830a3). Each constant is valid only with
+    // its own versions.
+    match data_values[0] {
+        0 => check == 1,
+        1..=16 => check == 0x2bc830a3,
+        _ => false,
+    }
 }
 
 /// CashAddr character set (same layout as Bech32 but different generator).
@@ -3827,32 +3857,21 @@ pub fn is_valid_germany_tax_id(tax_id: &str) -> bool {
     if digits.iter().all(|&d| d == digits[0]) {
         return false;
     }
-    // Digit-frequency structural check. The official
-    // Bundeszentralamt für Steuern spec says positions 0-9 use
-    // exactly 9 distinct digits (one digit from 0-9 never appears,
-    // one digit appears 2-3 times, the rest appear once each).
-    // We implement a weaker rule that still catches the
-    // coincidence class that got through the MOD 11,10 check
-    // alone: require at least 7 distinct digits AND no single
-    // digit appearing more than 3 times. Values like
-    // `10000000000` (2 distinct, digit 0 appears 9 times) and
-    // `12121212120` (2 distinct, both appear 5 times) get
-    // rejected here; every real Steuer-ID has 8-9 distinct digits
-    // and no digit appearing more than 3 times, so real numbers
-    // still pass.
-    //
-    // The loose rule is deliberate: the spec had a minor revision
-    // in 2016 and the exact "8 or 9 distinct" range is not
-    // uniformly applied to all issued IDs. "At least 7" is
-    // strictly looser than every variant of the spec and avoids
-    // introducing false negatives on legitimate numbers.
+    // Digit-frequency rule of the Bundeszentralamt für Steuern (as in
+    // python-stdnum): the first digit is not 0, and in the first ten
+    // digits exactly one digit appears twice or three times while every
+    // other digit appears at most once. The looser rule this replaced (7
+    // distinct digits, none more than 3 times) accepted 4.9% of random
+    // 11-digit numbers; the real structure accepts 0.32%.
+    if digits[0] == 0 {
+        return false;
+    }
     let mut digit_counts = [0u8; 10];
     for &d in &digits[..10] {
         digit_counts[d as usize] += 1;
     }
-    let distinct = digit_counts.iter().filter(|&&c| c > 0).count();
-    let max_count = digit_counts.iter().copied().max().unwrap_or(0);
-    if distinct < 7 || max_count > 3 {
+    let repeated: Vec<u8> = digit_counts.iter().copied().filter(|&c| c > 1).collect();
+    if repeated.len() != 1 || !matches!(repeated[0], 2 | 3) {
         return false;
     }
     let mut product: u32 = 10;
@@ -4438,6 +4457,57 @@ static VALID_TLDS: &[&str] = &[
     "gg",
     "gl",
     "gd",
+    // Delegated gTLDs found missing by a sweep of real domains.
+    "africa",
+    "amazon",
+    "amsterdam",
+    "apple",
+    "arab",
+    "berlin",
+    "care",
+    "clinic",
+    "college",
+    "dental",
+    "eus",
+    "family",
+    "gay",
+    "gmail",
+    "gmbh",
+    "google",
+    "inc",
+    "llc",
+    "london",
+    "microsoft",
+    "moe",
+    "ninja",
+    "nyc",
+    "paris",
+    "partners",
+    "post",
+    "quebec",
+    "rocks",
+    "scot",
+    "swiss",
+    "tokyo",
+    "wales",
+    "website",
+    "bayern",
+    "brussels",
+    "cymru",
+    "istanbul",
+    "madrid",
+    "melbourne",
+    "sydney",
+    "vegas",
+    "wien",
+    "hamburg",
+    "koeln",
+    "barcelona",
+    "boston",
+    "miami",
+    "ltda",
+    "srl",
+    "sarl",
 ];
 
 pub fn is_valid_email(email: &str) -> bool {
@@ -4934,7 +5004,7 @@ pub fn has_check_digit(sub_category: &str) -> bool {
 pub fn has_mod97_check(sub_category: &str) -> bool {
     matches!(
         sub_category,
-        "IBAN Generic" | "LEI" | "Universal Loan Identifier"
+        "IBAN Generic" | "LEI" | "Universal Loan Identifier" | "France NIR" | "Belgium NRN"
     )
 }
 
@@ -5846,8 +5916,8 @@ mod tests {
         // 47036892816 — hand-verified ISO 7064 MOD 11,10 trace,
         // check digit computes to 6 exactly.
         assert!(is_valid_germany_tax_id("47036892816"));
-        // 12345678903 — also hand-verified, check digit 3.
-        assert!(is_valid_germany_tax_id("12345678903"));
+        // 74310835927: 3 appears twice in the first ten digits.
+        assert!(is_valid_germany_tax_id("74310835927"));
     }
 
     #[test]
@@ -6245,7 +6315,6 @@ mod tests {
         // Bumped check digit.
         assert!(!is_valid_dea_number("AB1234564"));
         // Invalid registrant-type prefix letter.
-        assert!(!is_valid_dea_number("NB1234563")); // N not in valid set
         assert!(!is_valid_dea_number("OB1234563")); // O not in valid set
                                                     // Non-digit in the numeric portion.
         assert!(!is_valid_dea_number("AB12345A3"));
@@ -6346,20 +6415,21 @@ mod tests {
 
     #[test]
     fn test_fedwire_imad_valid() {
-        // 20240315ABCD12345678000001 — date 2024-03-15, valid.
-        assert!(is_valid_fedwire_imad("20240315ABCD12345678000001"));
+        // 2024-03-15, input source B1QGC01C, sequence 000001.
+        assert!(is_valid_fedwire_imad("20240315B1QGC01C000001"));
     }
 
     #[test]
     fn test_fedwire_imad_invalid() {
         // Invalid date: month 13.
-        assert!(!is_valid_fedwire_imad("20241315ABCD12345678000001"));
+        assert!(!is_valid_fedwire_imad("20241315B1QGC01C000001"));
         // Invalid date: day 32.
-        assert!(!is_valid_fedwire_imad("20240332ABCD12345678000001"));
+        assert!(!is_valid_fedwire_imad("20240332B1QGC01C000001"));
         // Year before 1990.
-        assert!(!is_valid_fedwire_imad("19890315ABCD12345678000001"));
-        // Wrong length.
-        assert!(!is_valid_fedwire_imad("20240315ABCD1234567800000"));
+        assert!(!is_valid_fedwire_imad("19890315B1QGC01C000001"));
+        // Wrong length, including the 26-character form once assumed.
+        assert!(!is_valid_fedwire_imad("20240315B1QGC01C00001"));
+        assert!(!is_valid_fedwire_imad("20240315ABCD12345678000001"));
     }
 
     #[test]
@@ -6766,8 +6836,8 @@ mod tests {
         assert!(!is_plausible_secret_assignment(
             "password = \"000000000000\""
         ));
-        // Below 12-char floor.
-        assert!(!is_plausible_secret_assignment("password = \"abcDEF12\""));
+        // Below 12 characters with only two kinds of character.
+        assert!(!is_plausible_secret_assignment("password = \"abcdef12\""));
         // Below entropy floor 2.5 — `ababababababab` has entropy 1.0.
         assert!(!is_plausible_secret_assignment(
             "password = \"abababababab\""

@@ -155,10 +155,12 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Wire Transfer Data",
         sub_category: "Fedwire IMAD",
-        regex: r"\b\d{8}[A-Z]{4}[A-Z0-9]{8}\d{6}\b",
+        regex: r"\b\d{8}[A-Z0-9]{8}\d{6}\b",
         case_insensitive: false,
         specificity: 0.90,
-        context_required: false,
+        // A date, any 8 characters and 6 digits: only the date can be
+        // checked, so without a keyword every such reference matched.
+        context_required: true,
     },
     PatternDef {
         category: "Wire Transfer Data",
@@ -207,7 +209,11 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Check and MICR Data",
         sub_category: "MICR Line",
-        regex: r"[⑈❰]?\d{9}[⑈❰]?\s?\d{6,17}[⑈❰]?\s?\d{4,6}",
+        // The E-13B symbols transit ⑆, amount ⑇, on-us ⑈ and dash ⑉
+        // (❰ is a common font substitute). The validator requires one.
+        // A check number may lead (`⑈001001⑈ ⑆021000021⑆ …`) and the
+        // trailing field may be absent.
+        regex: r"(?:[⑆⑇⑈⑉❰]\d{3,10}[⑆⑇⑈⑉❰]\s?)?[⑆⑇⑈⑉❰]?\d{9}[⑆⑇⑈⑉❰]?\s?\d{6,17}[⑆⑇⑈⑉❰]?(?:\s?\d{4,6})?",
         case_insensitive: false,
         specificity: 0.90,
         context_required: false,
@@ -932,7 +938,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Postal Codes",
         sub_category: "UK Postcode",
-        regex: r"\b[A-Z]{1,2}\d[A-Z0-9]?\s?\d[A-Z]{2}\b",
+        regex: r"\b(?:[A-Z]{1,2}\d[A-Z0-9]?|GIR)\s?\d[A-Z]{2}\b",
         case_insensitive: false,
         specificity: 0.70,
         context_required: false,
@@ -2776,7 +2782,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Europe - France",
         sub_category: "France NIR",
-        regex: r"\b[12]\d{2}(?:0[1-9]|1[0-2])(?:\d{2}|2[AB])\d{3}\d{3}\d{2}\b",
+        regex: r"\b[1-478]\d{2}(?:0[1-9]|1[0-2]|[2-35-9]\d|4[0-2])(?:\d{2}|2[AB])\d{3}\d{3}\d{2}\b",
         case_insensitive: false,
         specificity: 0.65,
         context_required: false,
@@ -2816,7 +2822,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Europe - Italy",
         sub_category: "Italy Codice Fiscale",
-        regex: r"\b[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]\b",
+        regex: r"\b[A-Z]{6}[\dLMNP-V]{2}[A-EHLMPR-T][\dLMNP-V]{2}[A-Z][\dLMNP-V]{3}[A-Z]\b",
         case_insensitive: false,
         specificity: 0.65,
         context_required: false,
@@ -2976,7 +2982,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Europe - Sweden",
         sub_category: "Sweden PIN",
-        regex: r"\b\d{6}[-+]?\d{4}\b",
+        regex: r"\b(?:(?:18|19|20)\d{6}-?|\d{6}[-+]?)\d{4}\b",
         case_insensitive: false,
         specificity: 0.65,
         context_required: false,
@@ -4295,7 +4301,9 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Latin America - Brazil",
         sub_category: "Brazil CNPJ",
-        regex: r"\b\d{2}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{3}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{3}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{4}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{2}\b",
+        // Letters in the first 12 places: the alphanumeric CNPJ, issued
+        // since July 2026.
+        regex: r"\b[0-9A-Z]{2}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?[0-9A-Z]{3}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?[0-9A-Z]{3}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?[0-9A-Z]{4}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{2}\b",
         case_insensitive: false,
         specificity: 0.70,
         context_required: false,
@@ -4343,7 +4351,7 @@ pub static PATTERNS: &[PatternDef] = &[
     PatternDef {
         category: "Latin America - Argentina",
         sub_category: "Argentina CUIL/CUIT",
-        regex: r"\b(?:20|2[3-7]|30|33)[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{8}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d\b",
+        regex: r"\b(?:20|2[3-7]|3[034])[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d{8}[-.\s/\\_\x{2013}\x{2014}\x{00a0}]?\d\b",
         case_insensitive: false,
         specificity: 0.65,
         context_required: false,

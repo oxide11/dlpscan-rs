@@ -5,7 +5,7 @@ Mortgage Electronic Registration System MIN is 100000043000012003
 for the residential loan on the servicer transfer.
 
 Fedwire transfer reference:
-Fedwire IMAD reference 20240315ABCD12345678000001 for the
+Fedwire IMAD reference 20240315B1QGC01C000001 for the
 closing funds wire on the real estate transaction.
 
 Universal Loan Identifier:

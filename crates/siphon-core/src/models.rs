@@ -375,6 +375,7 @@ pub fn is_context_required(sub_category: &str) -> bool {
     matches!(
         sub_category,
         "USA SSN"
+            | "Fedwire IMAD"
             | "USA ITIN"
             | "Canada SIN"
             | "Canada BN Root"
