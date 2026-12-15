@@ -1736,6 +1736,26 @@ fn try_decode_hex(token: &str) -> Option<String> {
 /// 2-7) try base32 FIRST. Everything else: base64 → base64url → base32
 /// → hex → base32hex.
 fn try_decode_any(token: &str) -> Option<String> {
+    // A run of decimal digits is far more often a number than an encoding.
+    // About 3% of valid 16-digit card numbers happen to hex-decode to
+    // printable text (`4163566066576021` → ``AcV`fW`!``), and replacing them
+    // lost the card. Such a run is decoded only when the result is itself a
+    // number: hex-encoded digits (`34313131…` → `4111…`) are an evasion
+    // worth undoing, text is not.
+    if is_decimal_run(token) {
+        return try_decode_any_inner(token).filter(|d| is_decimal_run(d.trim()));
+    }
+    try_decode_any_inner(token)
+}
+
+/// Digits, with the separators people put between groups of them.
+fn is_decimal_run(s: &str) -> bool {
+    s.bytes().any(|b| b.is_ascii_digit())
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'_' | b' ' | b'.' | b'/'))
+}
+
+fn try_decode_any_inner(token: &str) -> Option<String> {
     let stripped = token.trim_end_matches('=');
     let looks_like_base32 = !stripped.is_empty()
         && stripped
@@ -4487,6 +4507,26 @@ mod tests {
         assert!(
             result.contains("123456789"),
             "0x-prefixed hex should decode. Got: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_digit_run_that_decodes_to_text_is_left_alone() {
+        // Luhn-valid card numbers that hex-decode to printable text. About 3%
+        // of card numbers do, and decoding them lost the card.
+        for card in ["4163566066576021", "4230237221315254"] {
+            let (result, _) = normalize_text(&format!("Card number: {card}"));
+            assert!(result.contains(card), "{card} was rewritten: {result:?}");
+        }
+    }
+
+    #[test]
+    fn test_digit_run_that_decodes_to_digits_is_decoded() {
+        // The card number 4532015112830366 written as hex: an evasion.
+        let (result, _) = normalize_text("Card number: 34353332303135313132383330333636");
+        assert!(
+            result.contains("4532015112830366"),
+            "hex-encoded digits should decode. Got: {result:?}"
         );
     }
 

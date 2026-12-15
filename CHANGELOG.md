@@ -35,6 +35,14 @@ changed.
   accents, and Turkish capitals** ("Лична карта", "ΑΡΙΘΜΟΣ ΤΑΥΤΟΤΗΤΑΣ",
   "KİMLİK NO"). Hebrew and Arabic one-letter prefixes are allowed, and
   hyphenated keywords match field names such as `steuer_id`.
+### siphon-core 2.12.4
+- **fix(core): card numbers that look like hex are no longer lost.** The
+  token decoder read any run of 12 or more digits as hex or base64 and
+  replaced it when the result was printable. About 3% of valid card numbers
+  pass that test (`4163566066576021` became ``AcV`fW`!``), so 1.6–3.9% of
+  Visa, Mastercard, JCB, Discover and UnionPay numbers produced no finding,
+  even beside "card number". A run of digits is now decoded only when the
+  result is itself digits, which keeps hex-encoded card numbers detectable.
 
 ### siphon-core 2.12.3
 - **feat(core): keywords match in field names.** `date_of_birth`,

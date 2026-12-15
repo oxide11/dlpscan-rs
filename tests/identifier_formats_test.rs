@@ -184,3 +184,12 @@ fn words_that_only_contain_a_password_label() {
         assert_absent(text, "Generic Secret Assignment");
     }
 }
+
+// ── Values the decoder used to rewrite ──────────────────────────────────
+
+#[test]
+fn card_numbers_that_look_like_hex_are_found() {
+    // These hex-decode to printable text, and the decoder replaced them.
+    assert_found("Card number: 4163566066576021", "Visa");
+    assert_found("Card on file 4230237221315254 thanks", "Visa");
+}
