@@ -2694,7 +2694,6 @@ pub static UNSEEDED: &[(&str, &str, &str)] = &[
     ("Loan and Mortgage Data", "LTV Ratio", "no candidate matching this regex was reported under this sub_category, in 3000 samples and the labelled corpus"),
     ("Customer Financial Data", "DTI Ratio", "no candidate matching this regex was reported under this sub_category, in 3000 samples and the labelled corpus"),
     ("Generic Secrets", "Database Connection String", "no candidate matching this regex was reported under this sub_category, in 3000 samples and the labelled corpus"),
-    ("Personal Identifiers", "Date of Birth", "no candidate matching this regex was reported under this sub_category, in 3000 samples and the labelled corpus"),
     ("Geolocation", "GPS DMS", "no candidate matching this regex was reported under this sub_category, in 3000 samples and the labelled corpus"),
     ("Employment Identifiers", "Employee ID", "no value can be produced that this pattern wins: 1 other pattern(s) carry the identical regex, and deduplication keeps only one of them on any given span"),
     ("Messaging Service Secrets", "Slack Webhook", "no candidate matching this regex was reported under this sub_category, in 3000 samples and the labelled corpus"),

@@ -224,7 +224,7 @@ pub fn pattern_specificity(sub_category: &str) -> f64 {
         "MAC Address" => 0.80,
 
         // PII
-        "Date of Birth" => 0.40,
+        "Date of Birth" => 0.42, // above Date US, which shares its keywords
         "Gender Marker" => 0.25,
         "GPS Coordinates" => 0.80,
         "GPS DMS" => 0.85,
