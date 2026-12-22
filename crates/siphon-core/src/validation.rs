@@ -335,6 +335,24 @@ static IBAN_LENGTHS: &[(&str, usize)] = &[
     ("YE", 30),
 ];
 
+/// Byte length of the valid IBAN at the start of `text`, when more text
+/// follows it.
+///
+/// Groups of four make "EUR" and "BIC" look like one more group, so the
+/// pattern reads `ES91 2100 0418 4502 0005 1332 EUR` as a single value. The
+/// country code fixes the real length. The IBAN must end where a group ends.
+pub fn leading_iban_len(text: &str) -> Option<usize> {
+    let country = text.get(..2)?;
+    let (_, expected) = IBAN_LENGTHS.iter().find(|(cc, _)| *cc == country)?;
+    let (at, last) = text
+        .char_indices()
+        .filter(|(_, c)| !c.is_whitespace())
+        .nth(expected - 1)?;
+    let end = at + last.len_utf8();
+    let rest = &text[end..];
+    (rest.starts_with(char::is_whitespace) && is_valid_iban(&text[..end])).then_some(end)
+}
+
 /// Validate an IBAN (International Bank Account Number) using the
 /// ISO 13616 mod-97 check. IBANs are written as
 /// `CC KK BBAN` where CC is the country code, KK is the 2-digit
