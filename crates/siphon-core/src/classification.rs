@@ -127,16 +127,45 @@ pub fn classify(category: &str, sub_category: &str) -> Option<ClassificationLeve
         };
     }
 
-    // Attorney-client privilege + supervisory markings live under
-    // "Legal Privileged Content" / "Financial Regulatory Labels".
-    match (category, sub_category) {
-        ("Legal Privileged Content", "Privileged and Confidential")
-        | ("Legal Privileged Content", "Supervisory Confidential")
-        | ("Legal Privileged Content", "Attorney-Client Privilege")
-        | ("Legal Privileged Content", "Attorney Work Product")
-        | ("Financial Regulatory Labels", "MNPI") => Some(ClassificationLevel::Confidential),
-        _ => None,
+    // Legal privilege, bank supervision and inside information.
+    CONFIDENTIAL_MARKINGS
+        .contains(&(category, sub_category))
+        .then_some(ClassificationLevel::Confidential)
+}
+
+/// Markings that restrict a document by law rather than by a classification
+/// scheme. Each must name a real pattern: a test checks them, because a
+/// category name that no pattern uses silently turns the marking off.
+///
+/// Phrases that ordinary text and e-mail footers use ("legally privileged",
+/// "protected by privilege", "privileged information") are reported but carry
+/// no level, or every footer would block. See also [`BARE_PHRASES`].
+const CONFIDENTIAL_MARKINGS: &[(&str, &str)] = &[
+    ("Privileged Information", "Attorney-Client Privilege"),
+    ("Privileged Information", "Privileged and Confidential"),
+    ("Privileged Information", "Work Product"),
+    ("Supervisory Information", "Supervisory Controlled"),
+    ("Supervisory Information", "Supervisory Confidential"),
+    ("Supervisory Information", "CSI"),
+    ("Supervisory Information", "Non-Public Supervisory"),
+    ("Supervisory Information", "Restricted Supervisory"),
+    ("Financial Regulatory Labels", "MNPI"),
+];
+
+/// Matches too ordinary to be a marking on their own: "work product" without
+/// "attorney" is anything an employee makes, and "CSI" is also a customer
+/// satisfaction index. They carry a level only in their longer form.
+const BARE_PHRASES: &[(&str, &str)] = &[("Work Product", "work product"), ("CSI", "csi")];
+
+/// The [`ClassificationLevel`] a match carries. Like [`classify`], but an
+/// ordinary phrase that only looks like a marking has none.
+pub fn classify_match(m: &crate::models::Match) -> Option<ClassificationLevel> {
+    let words: Vec<&str> = m.text.split_whitespace().collect();
+    let text = words.join(" ").to_lowercase();
+    if BARE_PHRASES.contains(&(m.sub_category.as_str(), text.as_str())) {
+        return None;
     }
+    classify(&m.category, &m.sub_category)
 }
 
 /// Find the highest classification level across a slice of matches.
@@ -145,10 +174,7 @@ pub fn highest_level<'a, I>(matches: I) -> Option<ClassificationLevel>
 where
     I: IntoIterator<Item = &'a crate::models::Match>,
 {
-    matches
-        .into_iter()
-        .filter_map(|m| classify(&m.category, &m.sub_category))
-        .max()
+    matches.into_iter().filter_map(classify_match).max()
 }
 
 #[cfg(test)]
@@ -234,6 +260,19 @@ mod tests {
             classify("Corporate Classification", "Highly Confidential"),
             Some(ClassificationLevel::Secret)
         );
+    }
+
+    #[test]
+    fn test_confidential_markings_name_real_patterns() {
+        for (cat, sub) in CONFIDENTIAL_MARKINGS {
+            assert!(
+                crate::patterns::PATTERNS
+                    .iter()
+                    .any(|p| p.category == *cat && p.sub_category == *sub),
+                "no pattern is called {cat} / {sub}"
+            );
+            assert_eq!(classify(cat, sub), Some(ClassificationLevel::Confidential));
+        }
     }
 
     #[test]

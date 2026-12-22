@@ -286,7 +286,7 @@ impl InputGuard {
                 let labels: Vec<String> = findings
                     .iter()
                     .filter(|m| {
-                        classification::classify(&m.category, &m.sub_category)
+                        classification::classify_match(m)
                             .map(|l| l >= threshold)
                             .unwrap_or(false)
                     })

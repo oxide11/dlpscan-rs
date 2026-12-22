@@ -7,6 +7,32 @@ changed.
 
 ---
 
+## 2026-12-22
+
+### siphon-core 2.13.2
+- **fix(core): redacting a private key removes the key.** The match covered
+  only the `BEGIN` line, so the key stayed readable below it. It now runs to
+  the `END` line, or over the base64 lines of a key that was cut off. The
+  text of a Private Key finding therefore holds the whole key: anything that
+  stores or prints unredacted findings now handles the key itself.
+- **fix(core): privileged and supervisory documents are blocked by default.**
+  The guard looked for a category name that no pattern uses, so "Privileged
+  and Confidential", attorney-client, attorney work product and confidential
+  supervisory markings never blocked. They now count as Confidential. Labels
+  in capitals are recognised too. Ordinary phrases ("work product" without
+  "attorney", "legally privileged" in an e-mail footer, the abbreviation CSI)
+  are still reported but do not block.
+- **fix(core): US Medicare numbers with D or F are found.** The pattern left
+  out two of the 20 letters CMS uses, which is about 43% of numbers if letters
+  are spread evenly. B and L, which CMS never uses, no longer match.
+- **fix(core): an IBAN followed by "EUR" or "BIC" is found.** For countries
+  whose length is a multiple of four, the next word was read as part of the
+  IBAN and the check failed. IBANs written side by side are also found.
+- **fix(core): German passports may start with any permitted letter,** not
+  only C, and follow the alphabet in the passport ordinance.
+
+---
+
 ## 2026-12-15
 
 ### siphon-core 2.13.1

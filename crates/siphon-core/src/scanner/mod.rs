@@ -673,6 +673,13 @@ struct CompiledPattern {
 enum ReportedMatches<'r, 'h> {
     Whole(regex::Matches<'r, 'h>),
     Group(regex::CaptureMatches<'r, 'h>),
+    /// IBANs end at their country's length, and the search resumes there, so
+    /// a word or a second IBAN right after one is not swallowed with it.
+    Iban {
+        re: &'r Regex,
+        haystack: &'h str,
+        at: usize,
+    },
 }
 
 impl<'h> Iterator for ReportedMatches<'_, 'h> {
@@ -689,13 +696,31 @@ impl<'h> Iterator for ReportedMatches<'_, 'h> {
                 .next()
                 .and_then(|c| c.get(1).or_else(|| c.get(0)))
                 .map(|m| (m.start(), m.end(), m.as_str())),
+            Self::Iban { re, haystack, at } => {
+                let m = re.find_at(haystack, *at)?;
+                let len = crate::validation::leading_iban_len(m.as_str())
+                    .unwrap_or_else(|| m.as_str().len());
+                *at = m.start() + len;
+                Some((m.start(), *at, &haystack[m.start()..*at]))
+            }
         }
     }
 }
 
 /// Pick the match iterator for `re`: group-1 spans when it declares a
 /// capturing group, whole-match spans otherwise.
-fn reported_matches<'r, 'h>(re: &'r Regex, haystack: &'h str) -> ReportedMatches<'r, 'h> {
+fn reported_matches<'r, 'h>(
+    re: &'r Regex,
+    haystack: &'h str,
+    sub_category: &str,
+) -> ReportedMatches<'r, 'h> {
+    if sub_category == "IBAN Generic" && re.captures_len() == 1 {
+        return ReportedMatches::Iban {
+            re,
+            haystack,
+            at: 0,
+        };
+    }
     // `captures_len` counts the implicit whole-match group, so > 1
     // means the author wrote at least one capturing group.
     if re.captures_len() > 1 {
@@ -1265,7 +1290,9 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
         let mut named_run_end: Option<usize> = None;
         const MAX_LIST_GAP: usize = 8;
 
-        for (norm_start, norm_end, matched_text) in reported_matches(active_regex, haystack) {
+        for (norm_start, norm_end, matched_text) in
+            reported_matches(active_regex, haystack, pat.sub_category)
+        {
             if local_matches.len() >= MAX_MATCHES_PER_PATTERN {
                 mark_truncated(sink);
                 break;
@@ -1819,7 +1846,7 @@ fn scan_impl(text: &str, config: &ScanConfig, sink: &TruncationSink) -> crate::R
                     .unwrap_or(&cp.regex);
 
                 for (alt_start, alt_end, matched_text) in
-                    reported_matches(alt_active_regex, &alt_norm)
+                    reported_matches(alt_active_regex, &alt_norm, cp.def.sub_category)
                 {
                     let alt_span = (alt_start, alt_end);
 
